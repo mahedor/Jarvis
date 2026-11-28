@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 import cv2
+import numpy as np
 import pytest
 
 HERE = Path(__file__).resolve().parent
@@ -324,3 +325,120 @@ def test_replay_saves_its_lock_events_and_numbers(flight, tmp_path):
     assert (tmp_path / "lock_events.txt").read_text().startswith(replay.events_text(info["lock_events"])[:10])
     rows = _rows(tmp_path)
     assert all(r["target_x1"] for r in rows if r["state"] == "FOLLOWING")              # the target box, per frame
+
+
+# ---- missing input stops (11-28): a replay of 20261025_173229 ended after 3,600 of 4,964 log rows with no warning,
+# because frames_from skipped every row whose video file couldn't be read. Now it STOPS, naming the file / row. ----
+def _tiny_video(path, n, w=64, h=48):
+    vw = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (w, h))
+    for i in range(n):
+        vw.write(np.full((h, w, 3), (i * 7) % 255, np.uint8))
+    vw.release()
+    assert cv2.VideoCapture(str(path)).isOpened()
+
+
+def _log_folder(tmp_path, files):
+    """A record.py-style folder: telemetry.csv with one row per frame, video_file / frame_in_file per row.
+    files = [(name, rows_in_log, frames_actually_written or None = file not written)]."""
+    d = tmp_path / "rec"
+    d.mkdir()
+    rows, n = [], 0
+    for name, n_rows, n_frames in files:
+        if n_frames is not None:
+            _tiny_video(d / name, n_frames)
+        for j in range(n_rows):
+            rows.append(dict(frame=n, t_s=round(n / 10, 3), video_file=name, frame_in_file=j, recording=1))
+            n += 1
+    with open(d / "telemetry.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
+    return d
+
+
+def test_frames_from_yields_one_frame_per_log_row(tmp_path):
+    d = _log_folder(tmp_path, [("video_000.mp4", 12, 12), ("video_001.mp4", 5, 5)])
+    got = [r["frame"] for _, r in replay.frames_from(d)]
+    assert got == [str(i) for i in range(17)] and replay.count_frames(d) == 17
+    replay.check_log_videos(d)                                                   # nothing to stop on
+
+
+def test_missing_second_video_stops_with_the_file_name(tmp_path):
+    d = _log_folder(tmp_path, [("video_000.mp4", 12, 12), ("video_001.mp4", 5, None)])
+    with pytest.raises(SystemExit) as e:
+        replay.check_log_videos(d)                                               # before anything runs
+    msg = str(e.value)
+    assert msg.startswith("STOP: telemetry.csv row 13 of 17 (frame 12) needs video file ")
+    assert str(d / "video_001.mp4") in msg and "does not exist" in msg
+    assert "5 log rows not replayed (this row onward)" in msg and "--max-frames 12" in msg
+    replay.check_log_videos(d, max_rows=12)                                      # --max-frames 12 never needs it
+    frames = replay.frames_from(d)
+    assert len([next(frames) for _ in range(12)]) == 12
+    with pytest.raises(SystemExit) as e2:                                        # and frames_from stops, never skips
+        next(frames)
+    assert str(e2.value) == msg
+
+
+def test_unopenable_video_stops(tmp_path):
+    d = _log_folder(tmp_path, [("video_000.mp4", 4, 4), ("video_001.mp4", 3, None)])
+    (d / "video_001.mp4").write_bytes(b"not a video")
+    with pytest.raises(SystemExit) as e:
+        list(replay.frames_from(d))
+    assert "video_001.mp4" in str(e.value) and "row 5 of 7 (frame 4)" in str(e.value)
+    assert "3 log rows not replayed" in str(e.value)
+
+
+def test_short_video_stops_where_its_frames_run_out(tmp_path):
+    d = _log_folder(tmp_path, [("video_000.mp4", 10, 6), ("video_001.mp4", 4, 4)])
+    replay.check_log_videos(d)                                                   # it opens: found only while reading
+    frames = replay.frames_from(d)
+    assert len([next(frames) for _ in range(6)]) == 6
+    with pytest.raises(SystemExit) as e:
+        next(frames)
+    msg = str(e.value)
+    assert str(d / "video_000.mp4") in msg and "row 7 of 14 (frame 6)" in msg
+    assert "ran out after 6 frames; the log has 10 rows for it" in msg and "8 log rows not replayed" in msg
+
+
+def test_first_video_missing_has_no_max_frames_hint(tmp_path):
+    d = _log_folder(tmp_path, [("video_000.mp4", 3, None)])
+    with pytest.raises(SystemExit) as e:
+        replay.check_log_videos(d)
+    assert "row 1 of 3 (frame 0)" in str(e.value) and "--max-frames" not in str(e.value)
+
+
+def test_count_frames_counts_csv_rows_not_lines(tmp_path):
+    d = _log_folder(tmp_path, [("video_000.mp4", 3, 3)])
+    with open(d / "telemetry.csv", "a") as fh:
+        fh.write("\n")                                                           # a trailing blank line is no frame
+    assert replay.count_frames(d) == 3 == len(list(replay.frames_from(d)))
+
+
+def test_replay_with_a_missing_video_stops_before_any_output(flight, tmp_path):
+    src = tmp_path / "flight"
+    shutil.copytree(flight, src)
+    (src / "video_000.mp4").unlink()
+    out = tmp_path / "rp"
+    p = run_replay(src, out)
+    assert p.returncode != 0 and "STOP: follow.csv row 1 of " in p.stderr and "video_000.mp4" in p.stderr
+    assert "does not exist" in p.stderr and not out.exists()
+
+
+def test_replay_with_a_short_video_stops_and_says_so(flight, tmp_path):
+    src = tmp_path / "flight"
+    shutil.copytree(flight, src)
+    cap, imgs = cv2.VideoCapture(str(flight / "video_000.mp4")), []
+    for _ in range(20):
+        imgs.append(cap.read()[1])
+    h, w = imgs[0].shape[:2]
+    vw = cv2.VideoWriter(str(src / "video_000.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (w, h))
+    for im in imgs:
+        vw.write(im)
+    vw.release()
+    n_rows = replay.count_frames(src)
+    assert n_rows > 20 and {r["video_file"] for r in csv.DictReader(open(src / "follow.csv"))} == {"video_000.mp4"}
+    p = run_replay(src, tmp_path / "rp")
+    assert p.returncode != 0
+    assert f"STOP: follow.csv row 21 of {n_rows} (frame " in p.stderr and "ran out after 20 frames" in p.stderr
+    assert f"{n_rows - 20} log rows not replayed" in p.stderr
+    info = json.loads((tmp_path / "rp" / "replay_info.json").read_text())
+    assert info["stopped"].startswith("STOP: follow.csv row 21") and info["summary"]["frames"] == 20
+    assert len(_rows(tmp_path / "rp")) == 20

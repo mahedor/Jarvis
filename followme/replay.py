@@ -30,6 +30,11 @@ Sources with no flight log (video, image folder, record.py) replay as FOLLOW thr
 
 Known offline deviations (unavoidable; printed every run and saved in replay_info.json): see OFFLINE_DEVIATIONS.
 
+Missing input (11-28): a video file the log names that is missing or can't be opened STOPS before anything runs; one
+that ends before its log rows do STOPS mid-run (outputs closed, replay_info.json 'stopped'). The message names the file,
+the log row / frame and how many rows remain. No flag continues past it (live_follow has no such input to share a flag
+with); --max-frames N replays only the frames before the gap.
+
 What it measured (11-28, talk videos: no number without a file): replay_info.json's summary adds target_lost_pct,
 target_ids_used, person_track_ids and det_ms (definitions in STATS_DEFINITIONS, saved beside them), plus lock_events
 (every lock / re-ID re-lock with its similarity / N, with frame, t_s and the target box) and target_segments (how long
@@ -71,32 +76,91 @@ def _log_file(p):
     return None
 
 
+def _log_rows(p):
+    with open(_log_file(p), newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
 def count_frames(source):
+    """The frames frames_from will yield: one per log row (the same csv rows frames_from reads; it STOPS rather than
+    yield fewer), one per image, or the container's frame count for a plain video (an estimate for some codecs)."""
     p = Path(source).expanduser()
     if _log_file(p):
-        return sum(1 for _ in open(_log_file(p))) - 1
+        return len(_log_rows(p))
     if p.is_dir():
         return sum(1 for x in p.iterdir() if x.suffix.lower() in (".jpg", ".jpeg", ".png"))
     return int(cv2.VideoCapture(str(p)).get(cv2.CAP_PROP_FRAME_COUNT))
 
 
+def _video_stop(log, rows, k, path, why):
+    """The STOP message for log row k (0-based) whose video can't give its frame (Michael: no silent fallbacks; until
+    11-28 frames_from skipped such rows, and a replay of 20261025_173229 ended after 3,600 of 4,964 rows unannounced)."""
+    left = len(rows) - k
+    return (f"STOP: {log.name} row {k + 1} of {len(rows)} (frame {rows[k].get('frame', '?')}) needs video file {path}, "
+            f"which {why}. {left} log row{'s' if left != 1 else ''} not replayed (this row onward). Nothing is skipped: "
+            + (f"restore the file, or replay only the frames before it with --max-frames {k}." if k else
+               "restore the file (no frame comes before it)."))
+
+
+def _open_log_video(log, rows, k, path):
+    if not rows[k].get("video_file"):
+        raise SystemExit(_video_stop(log, rows, k, "(none)", "is not named (empty video_file)"))
+    if not path.is_file():
+        raise SystemExit(_video_stop(log, rows, k, path, "does not exist"))
+    cap = cv2.VideoCapture(str(path))
+    if not cap.isOpened():
+        raise SystemExit(_video_stop(log, rows, k, path, "OpenCV can't open"))
+    return cap
+
+
+def check_log_videos(source, max_rows=0):
+    """Before anything runs: every video file the first max_rows log rows (0 = all) name exists and opens; STOPS on the
+    first that doesn't. A file that ends before its rows do can only be found while reading (frames_from)."""
+    p = Path(source).expanduser()
+    if not _log_file(p):
+        return
+    rows, seen = _log_rows(p), set()
+    for k, r in enumerate(rows[:max_rows] if max_rows else rows):
+        f = r.get("video_file") or ""
+        if f not in seen:
+            seen.add(f)
+            _open_log_video(_log_file(p), rows, k, p / f).release()
+
+
 def frames_from(source):
-    """Yields (frame_bgr, telemetry_row_or_None). Handles record.py folders, video files, image folders."""
+    """Yields (frame_bgr, telemetry_row_or_None). Handles record.py folders, video files, image folders.
+    A log folder yields exactly one frame per log row, in order, or STOPS (SystemExit) at the first row whose video file
+    is missing, can't be opened or has run out of frames - never skips a row."""
     p = Path(source).expanduser()
     if _log_file(p):
-        rows = list(csv.DictReader(open(_log_file(p))))
-        caps = {}
+        log, rows = _log_file(p), _log_rows(p)
+        need = {}
         for r in rows:
-            f = r["video_file"]
-            if f not in caps:
-                caps = {f: cv2.VideoCapture(str(p / f))}
-            ok, img = caps[f].read()
+            need[r.get("video_file") or ""] = need.get(r.get("video_file") or "", 0) + 1
+        cur, cap, got = None, None, 0
+        for k, r in enumerate(rows):
+            f = r.get("video_file") or ""
+            if f != cur:
+                if cap is not None:
+                    cap.release()
+                cur, cap, got = f, _open_log_video(log, rows, k, p / f), 0
+            ok, img = cap.read()
             if not ok:
-                continue
+                cap.release()
+                raise SystemExit(_video_stop(
+                    log, rows, k, p / f,
+                    f"gave no frames (opens, but unreadable?); the log has {need[f]} rows for it" if got == 0 else
+                    f"ran out after {got} frames; the log has {need[f]} rows for it"))
+            got += 1
             yield img, r
+        if cap is not None:
+            cap.release()
     elif p.is_dir():
         for f in sorted(x for x in p.iterdir() if x.suffix.lower() in (".jpg", ".jpeg", ".png")):
-            yield cv2.imread(str(f)), None
+            img = cv2.imread(str(f))
+            if img is None:
+                raise SystemExit(f"STOP: OpenCV can't read image {f}. Nothing is skipped: fix or remove it.")
+            yield img, None
     else:
         cap = cv2.VideoCapture(str(p))
         while True:
@@ -458,6 +522,7 @@ def main(argv=None):
     src = Path(args.source).expanduser()
     if not src.exists():
         sys.exit(f"STOP: no such source: {src}")
+    check_log_videos(src, args.max_frames)      # a missing / unopenable video file stops here, before any work
     cut_p, cut_v, cut_src = lf.resolve_detection(args)
     prec = lf.detector_precision(args.model, args.imgsz, fake=args.fake_detector)   # same reading as live (11-27)
     trk = lf.resolve_tracker(args.tracker)
@@ -528,14 +593,30 @@ def main(argv=None):
 
     writer, rows, t_start = None, [], time.time()
     total = count_frames(src)
+    if args.max_frames:
+        total = min(total, args.max_frames)
     print(f"{total} frames to process...")
+
+    def progress(n):
+        el = time.time() - t_start; rate = n / max(el, 1e-6)
+        eta = (total - n) / max(rate, 1e-6) if total else 0
+        bar = "#" * int(30 * min(n, total) / max(total, 1))
+        print(f"\r[{bar:<30}] {n}/{total} ({100*n/max(total,1):.0f}%) | {rate:.1f} fps | ETA {eta/60:.1f} min ", end="", flush=True)
+
+    stopped = {}
+
+    def frames():
+        try:
+            yield from frames_from(src)
+        except SystemExit as e:              # a video file ran out mid-run: close the outputs, then stop (end of main)
+            stopped["msg"] = str(e)
     show, click, paused = args.window, {"pt": None}, False
     if show:
         cv2.namedWindow("replay", cv2.WINDOW_NORMAL)
         cv2.setMouseCallback("replay", lambda ev, x, y, fl, p: click.__setitem__("pt", (x, y)) if ev == cv2.EVENT_LBUTTONDOWN else None)
     ei, pending, lock_done, prev_mode, placed, n = 0, None, False, None, 0, 0
     person_ids_seen, track_ids_seen = set(), set()
-    for i, (img, row) in enumerate(frames_from(src)):
+    for i, (img, row) in enumerate(frames()):
         H, W = img.shape[:2]
         f = int(row["frame"]) if row and row.get("frame") not in (None, "") else i
         now = _f(row, "t_s")
@@ -628,12 +709,11 @@ def main(argv=None):
                          deviation=banner))
         n += 1
         if n % 10 == 0 or n == total:
-            el = time.time() - t_start; rate = n / max(el, 1e-6)
-            eta = (total - n) / max(rate, 1e-6) if total else 0
-            bar = "#" * int(30 * n / max(total, 1))
-            print(f"\r[{bar:<30}] {n}/{total} ({100*n/max(total,1):.0f}%) | {rate:.1f} fps | ETA {eta/60:.1f} min ", end="", flush=True)
+            progress(n)
         if args.max_frames and n >= args.max_frames:
             break
+    if n % 10 and n != total:
+        progress(n)                          # the last count is always shown, also when it isn't the expected total
     print()
     if writer:
         writer.release()
@@ -654,9 +734,13 @@ def main(argv=None):
         notes.append(f"a recorded lock (flight target {pending}) never matched a replay track (IoU >= {LOCK_IOU})")
     if lock_tid is not None and lock_placed is None:
         notes.append(f"--lock-id {args.lock_id}: never placed (no matching track at or after that point)")
+    if stopped:
+        summary["stopped"] = stopped["msg"]
+        notes.append(f"STOPPED after {n} of {total} frames: every output covers only those frames")
     (out / "replay_info.json").write_text(json.dumps(dict(info_doc, notes=notes, summary=summary, lock=lock_placed,
                                                           summary_definitions=STATS_DEFINITIONS, lock_events=events,
-                                                          target_segments=segments), indent=1, default=str))
+                                                          target_segments=segments, stopped=stopped.get("msg")),
+                                                     indent=1, default=str))
     short = {k: v for k, v in summary.items() if k not in ("target_ids", "det_ms", "det_ms_after_warmup", "embed_ms")}
     dm = summary["det_ms_after_warmup"] or summary["det_ms"]
     print(" | ".join(f"{k} {v}" for k, v in short.items())
@@ -667,6 +751,9 @@ def main(argv=None):
         print("NOTE:", n_)
     if banner:
         print("#" * 78 + f"\n{banner}\n  This replay did NOT run what is flown.\n" + "#" * 78)
+    if stopped:
+        sys.exit(f"{stopped['msg']}\n  (the outputs in {out} cover only the {n} frames before it; replay_info.json "
+                 f"'stopped' says so)")
     return out
 
 
