@@ -77,6 +77,8 @@ FIELD_HISTORY = [
     ("2026-11-27", "fb5899e", "`tracker.bench_setup`, `tracker.reid_encoder`, `tracker_runtime`, `label`, `comparison`; "
                               "detector.csv (one row per detector cycle) and follow.csv `det_n` / `track_ms`"),
     ("2026-11-27", "00a2133", "`running.reid_margin` (re-lock margin, decision `reid_margin`; shown in other settings)"),
+    ("2026-11-28", "481b25d", "no new field: `running.match_sim` (re-ID column) 0.79 from here on, 0.70 before "
+                              "(Michael 11-28)"),
 ]
 
 COLUMNS = ["date/time", "run folder", "drone", "serial", "firmware", "duration", "frames", "FPS", "airborne", "battery",
