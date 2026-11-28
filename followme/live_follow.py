@@ -761,7 +761,7 @@ def add_flight_args(ap):
     ap.add_argument("--reid", default="osnet", choices=["osnet", "hist", "none"],
                     help="lock-on appearance model: osnet (default; stops if boxmot/OSNet can't load), hist = colour "
                          "histogram baseline (tests only), none = no re-ID (a lost target is never re-acquired)")
-    ap.add_argument("--match-sim", type=float, default=lockon.MATCH_SIM, help="re-ID similarity needed to re-lock (default: results/followme_reid_cutoff.json, 0.70, Michael 11-21)")
+    ap.add_argument("--match-sim", type=float, default=lockon.MATCH_SIM, help="re-ID similarity needed to re-lock (default: results/followme_reid_cutoff.json, 0.79, Michael 11-28; 0.70 until then)")
     ap.add_argument("--search-s", type=float, default=SEARCH_S, help="max seconds spinning to find a lost target (0 = just hover)")
     ap.add_argument("--search-yaw", type=float, default=SEARCH_YAW, help="%% yaw while spinning in place to search")
     ap.add_argument("--search-deg", type=float, default=SEARCH_DEG, help="degrees per spin direction (360 = one full turn)")

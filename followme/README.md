@@ -126,9 +126,12 @@ V look at the shared spot (keeps watching a shared target) · X go to it.
   "biggest person" (`--auto-lock` exists only for the fake-drone test).
 - **Search (Michael 2026-11-21):** only clean boxes are compared (confident, not tiny, not cut off by the
   frame edge, not overlapping another person — the same rule as gallery samples), and a refused track is
-  looked at again every 2 s instead of being dropped after 3 quick checks. Cutoff stays 0.70.
+  looked at again every 2 s instead of being dropped after 3 quick checks. Cutoff stayed 0.70 then.
+- **Cutoff (Michael 2026-11-28 13:14 PST): 0.79** (`lockon.MATCH_SIM`, read from `results/followme_reid_cutoff.json`;
+  0.70 from 11-14 until then). See the 11-28 change log entry.
 - **Margin (Michael 2026-11-27):** a match is accepted only if it also beats the runner-up by 0.05
-  (`lockon.MARGIN`, read from `results/followme_reid_margin_choice.json`). See the 11-27 change log entry.
+  (`lockon.MARGIN`, read from `results/followme_reid_margin_choice.json`). See the 11-27 change log entry. Measured at
+  cutoff 0.70; flown at 0.79 since 11-28 without re-measurement (the record's `known_gap`).
 - **Vehicles:** OSNet only knows people, so a lost vehicle is not re-acquired automatically; click it again.
   A vehicle re-ID model is a planned add-on. Follow distance is tuned for people.
 
@@ -217,15 +220,16 @@ frames: the flight both `results/followme_reid_replay_1029*.json` replays used, 
 `results/followme_reid_cutoff.json`). Those replays ran the then-settings (`vd_mav_cl_s42.pt`, stock `botsort.yaml`,
 lockon.py of 11-21 / 11-22). These commands run what flies today (INT8, 0.23 / 0.29, `botsort_tuned.yaml`, today's
 search), so **the percentages are re-measured** and may differ from 54.6% / 39.3% (0.70) and 33.2% / 60.7% (0.79):
-read them from each run's `replay_info.json` `summary`. The 0.79 run is a deviation (`--off-decisions`); its label
-names it. Lock: the flight has no `boxes.jsonl`, so `--lock-id only@18s` (the old replays' first lock was at t = 18.0 s);
+read them from each run's `replay_info.json` `summary`. Since 11-28 0.79 is what flies, so the **0.70** run is the
+deviation (`--off-decisions`); its label names it. (Michael 11-28: 0.70 vs 0.79 is not in the talk; the commands stay
+correct for whoever runs them.) Lock: the flight has no `boxes.jsonl`, so `--lock-id only@18s` (the old replays' first lock was at t = 18.0 s);
 track IDs are the same in both runs (the tracker doesn't depend on the cutoff), so both lock the same track.
 
 ```bash
 cd /mnt/c/Users/mahed/OneDrive/Documents/Jarvis/jarvis-lean/followme
 source ~/jarvis-follow/bin/activate
-python replay.py --source ~/follow_logs/20261029_182029 --lock-id only@18s --label "cutoff 0.70" --out ~/talk_videos/reid_cutoff_070
-python replay.py --source ~/follow_logs/20261029_182029 --lock-id only@18s --match-sim 0.79 --off-decisions --label "cutoff 0.79" --out ~/talk_videos/reid_cutoff_079
+python replay.py --source ~/follow_logs/20261029_182029 --lock-id only@18s --match-sim 0.70 --off-decisions --label "cutoff 0.70" --out ~/talk_videos/reid_cutoff_070
+python replay.py --source ~/follow_logs/20261029_182029 --lock-id only@18s --label "cutoff 0.79" --out ~/talk_videos/reid_cutoff_079
 python side_by_side.py ~/talk_videos/reid_cutoff_070 ~/talk_videos/reid_cutoff_079 --out ~/talk_videos/reid_cutoff_070_vs_079.mp4
 ```
 
@@ -254,7 +258,7 @@ time. Labels: `drone A` / `drone B` from the folder name, the replay's label, el
 ## Talk videos (Nov 28): R7, R8, R9 with today's flight settings
 
 Three talk videos re-made with what flies today (INT8 export, cutoffs 0.23 / 0.29, imgsz 640, `botsort_tuned.yaml`,
-OSNet at 0.70, margin 0.05). Every replay that is not what flies is labelled and saved as a deviation. **The old
+OSNet at 0.79 since 11-28 (0.70 before), margin 0.05). Every replay that is not what flies is labelled and saved as a deviation. **The old
 numbers have no evidence file (R7, R8) or used the old `.pt` at 0.25 (R9): present only what these runs save.**
 Everything lands in `/mnt/c/Users/mahed/Downloads/talk_videos/` (Windows: `Downloads\talk_videos`). The flight
 `20261029_182029` is read from its copy in `Downloads\jarvis_videos` (follow.csv + video_000..004.mp4).
@@ -266,9 +270,9 @@ Everything lands in `/mnt/c/Users/mahed/Downloads/talk_videos/` (Windows: `Downl
 3. `git pull`
 4. `which ffmpeg` (prints nothing = not installed; then step 5, else skip it)
 5. `sudo apt install ffmpeg`
-6. `python replay.py --source /mnt/c/Users/mahed/Downloads/jarvis_videos/20261029_182029 --lock-id only@18s --label "OSNet re-ID, cutoff 0.70" --out /mnt/c/Users/mahed/Downloads/talk_videos/r8_osnet_070`
+6. `python replay.py --source /mnt/c/Users/mahed/Downloads/jarvis_videos/20261029_182029 --lock-id only@18s --label "OSNet re-ID, cutoff 0.79" --out /mnt/c/Users/mahed/Downloads/talk_videos/r8_osnet_079`
 7. `python replay.py --source /mnt/c/Users/mahed/Downloads/jarvis_videos/20261029_182029 --lock-id only@18s --reid hist --off-decisions --label "colour histogram re-ID (hist)" --out /mnt/c/Users/mahed/Downloads/talk_videos/r8_hist`
-8. `python side_by_side.py /mnt/c/Users/mahed/Downloads/talk_videos/r8_hist /mnt/c/Users/mahed/Downloads/talk_videos/r8_osnet_070 --out /mnt/c/Users/mahed/Downloads/talk_videos/R8_histogram_vs_osnet.mp4`
+8. `python side_by_side.py /mnt/c/Users/mahed/Downloads/talk_videos/r8_hist /mnt/c/Users/mahed/Downloads/talk_videos/r8_osnet_079 --out /mnt/c/Users/mahed/Downloads/talk_videos/R8_histogram_vs_osnet.mp4`
 9. `python blind_spot_check.py --run /mnt/c/Users/mahed/Downloads/jarvis_videos/20261029_182029 --also yolo11l=yolo11l.pt --out /mnt/c/Users/mahed/Downloads/talk_videos/r9_blind_spot`
 10. `ls -d ~/recordings/2026102*` (find the Oct 25 record.py folder; below it is assumed to be `20261025_173214`, unverified: use the one this lists)
 11. `python replay.py --source ~/recordings/20261025_173214 --lock-id only@0s --model yolov8n.pt --off-decisions --label "stock yolov8n.pt (FP32, INT8 False, cutoffs results/followme_cutoffs_balanced.json)" --out /mnt/c/Users/mahed/Downloads/talk_videos/r7_stock_yolov8n`
@@ -282,8 +286,10 @@ Where each number is (nothing else is evidence):
   track was followed, and how it started) and `summary`; the same list as text in `lock_events.txt`, and per frame in
   `commands.csv` (`target_id`, `lock_event`, `best_sim`, `target_x1..y2`). A replay cannot tell who is who: whether a
   re-lock landed on Michael or a stranger is checked by eye at that `t_s` in `R8_histogram_vs_osnet.mp4` (the old "191 s,
-  dark-shirt stranger, ~100 s" story is not evidence). The histogram runs at the decided 0.70 cutoff (only the
-  appearance model changes). Step 6 runs the same settings as Video 1's 0.70 side above (only the label and folder differ), so it can stand in for it.
+  dark-shirt stranger, ~100 s" story is not evidence). The histogram runs at the decided cutoff, 0.79 since 11-28 (only the
+  appearance model changes). Step 6 runs the same settings as Video 1's 0.79 side above (only the label and folder
+  differ), so it can stand in for it. A step 6 / 7 run made before 11-28 ran 0.70 (its `replay_info.json` `running`
+  says which).
 - **R9, blind spot (step 9).** `r9_blind_spot/blind_spot.json`: per model `summary.hits` / `of` (in how many of the 63
   frames a person box's centre is in Michael's region), `ms_median` / `fps` (this laptop), every frame's boxes, the
   flight's own recorded state on those frames, and gap_fps.py's 11-22 numbers under `previous` for reference
@@ -435,6 +441,24 @@ the reason (no detector.csv, fake, no bench row, settings differ).
 
 ## Change log
 
+- **2026-11-28 (Michael, 13:14 PST): re-lock cutoff 0.70 -> 0.79 for flights (and therefore replay).** His words:
+  "if we're not talking about 0.7 versus 0.79, then let's just run 0.79" (13:11: "Let's just run 0.79 and I won't
+  even talk about this... 5 seconds isn't that much"). `results/followme_reid_cutoff.json` now holds `match_sim` 0.79
+  with the decision, his words and the reason; the 11-21 0.70 decision stays under `previous_decisions`.
+  `flight_decisions.json` `match_sim` = 0.79, so a flight or replay at 0.70 now needs `--off-decisions`.
+  Evidence: 0.79 is the re-ID benchmark's stranger_p99 (0.789) to two decimals: 0.97% of single stranger looks pass at
+  0.79 vs 8.1% at 0.70, returning-target looks 62% vs 87% (`followme_reid_bench_v3.json` + scores, checked by
+  `test_reid_evidence.py`). The replay of `20261029_182029` with the 11-27 code that he decided from (0.70: following
+  3,922 of 8,670 frames, 12 re-locks, lost/searching 2,299; 0.79: 3,781, 11, 2,440; the only difference 134.4-139.25 s,
+  where 0.70 re-locked at 0.755; every re-lock checked by eye as him) has **no evidence file**: from chat 2026-11-27
+  ~19:07 PST, replay outputs pasted by Michael. The record keeps it under `evidence.replay_nov27_code` with `file: null`.
+  The committed 10-29 replays ran 0.79 only with the 11-21 code (lost ~2.5 min, before the 0f86828 search fixes).
+  **Known gap: the re-lock margin 0.05 was measured at match_sim 0.70** (lock-on settings sweep); the sweep has no 0.79
+  rows (its margin x cutoff rows are at 0.60-0.80, both halves pooled), so 0.05 is flown at 0.79 without
+  re-measurement. `results/followme_reid_margin_choice.json` says so under `known_gap`, with the sweep's rows at 0.75
+  and 0.80 for context; `test_reid_margin_evidence.py` now asserts the gap explicitly instead of "measured at the cutoff
+  that flies". Re-running the sweep at 0.79 is Michael's call. Talk-video commands above updated (the 0.70 side is now
+  the deviation). Tests: 2 new in `test_reid_evidence.py`, 2 in `test_reid_margin_evidence.py`: 271 in all.
 - **2026-11-28 (Michael): talk videos R7 / R8 / R9 with today's settings; every number to a file.** New
   `blind_spot_check.py` (see Talk videos (Nov 28)): the 63 dusk frames of `20261029_182029` with gap_fps.py's region
   and hit rule, measured with the flight detector exactly as live_follow resolves it (tracked on every frame + a
@@ -605,7 +629,7 @@ the reason (no detector.csv, fake, no bench row, settings differ).
   - 10 new tests (`test_replay.py`): 132 in all.
 
 - **2026-11-26: re-lock cutoff read from its evidence; tracker and input size enforced.**
-  - `lockon.MATCH_SIM` (0.70) is now read from `results/followme_reid_cutoff.json`; missing file → **stops**. That file
+  - `lockon.MATCH_SIM` (0.70; 0.79 since 11-28) is now read from `results/followme_reid_cutoff.json`; missing file → **stops**. That file
     is a hand-written decision record, because 0.70 was Michael's judgment (11-21) among measured options, not a
     computed number. The evidence is committed byte-exact next to it: `followme_reid_bench_v3.json` and
     `followme_reid_scores_osnet_x0_25.npz` (re-ID benchmark, Colab 11-22: OSNet x0_25 ROC-AUC 0.965; at 0.70, 8.1% of

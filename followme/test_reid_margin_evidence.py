@@ -8,6 +8,10 @@ byte-exact from Drive jarvis_det (a missing or changed file FAILS here, no skip)
     config x dataset x split, plus the supplementary margin x cutoff rows.
   * results/followme_lockon_settings_sweep_summary.json: the same run's summary (split, reproduction of
     reid_bench_v3's scores, one-at-a-time tables, the script's own pick).
+Known gap (2026-11-28): the sweep ran at match_sim 0.70; lockon.MATCH_SIM is 0.79 since Michael's 2026-11-28 decision,
+and the margin is flown at 0.79 without re-measurement (the sweep has no 0.79 rows). The record states this under
+known_gap; test_known_gap_measured_at_070_flown_at_079 holds it explicitly instead of the old "measured at the cutoff
+that flies" assertion, and fails once either side changes (re-measure, or a new cutoff) so the record gets updated.
 """
 import hashlib
 import json
@@ -78,7 +82,7 @@ def test_dataset_description_is_the_summarys():
     for k in ("what", "embedder", "match_sim", "split_rule", "halves", "n_sweep_trials", "caveats"):
         assert ev[k] == SUM[k], k
     assert ev["embedder"] == "osnet_x0_25" and lockon.OSNetEmbedder.name.startswith(ev["embedder"])
-    assert ev["match_sim"] == lockon.MATCH_SIM                    # measured at the cutoff that flies
+    # NOT == lockon.MATCH_SIM any more: measured at 0.70, flown at 0.79 (test_known_gap_measured_at_070_flown_at_079)
     assert "MOT17 train" in ev["what"] and "VisDrone-MOT val" in ev["what"]
     # the halves really are the stated rule: per dataset, sorted names, even index -> choose, odd -> check
     for ds in SUM["halves"]["choose"]:
@@ -104,6 +108,48 @@ def test_measured_at_what_lockon_runs():
     assert f"GALLERY_MAX {CUR['G']}, ADD_EVERY_S {CUR['spacing']} s, max cosine" in REC["metric"]
     assert f"match_sim {SUM['match_sim']:.2f}" in REC["metric"]
     assert "1 / 3 / 10 s" in REC["metric"] and SUM["grid"]["gaps_s"] == [1.0, 3.0, 10.0]
+
+
+def test_known_gap_measured_at_070_flown_at_079():
+    """Explicit, documented gap (2026-11-28): the margin was measured at match_sim 0.70 and is flown at 0.79.
+
+    This replaces `ev["match_sim"] == lockon.MATCH_SIM`. It fails if lockon's cutoff changes again, or if the sweep
+    file is replaced by one measured at the flown cutoff: either way the record (and this test) must be revisited."""
+    gap, ev = REC["known_gap"], REC["evidence"]
+    assert gap["measured_at_match_sim"] == ev["match_sim"] == SUM["match_sim"] == 0.7
+    assert gap["flown_at_match_sim"] == lockon.MATCH_SIM == 0.79 and gap["since"] == "2026-11-28"
+    assert gap["measured_at_match_sim"] != gap["flown_at_match_sim"]
+    assert "WITHOUT re-measurement" in gap["note"] and "no rows at match_sim 0.79" in gap["note"]
+    measured = sorted({r["match_sim"] for r in ROWS})
+    assert lockon.MATCH_SIM not in measured                                         # the gap is real
+    supp = sorted({r["match_sim"] for r in ROWS if "supplementary" in r})
+    assert " / ".join(f"{m:.2f}" for m in supp) in gap["note"]                       # 0.60 / 0.65 / 0.70 / 0.75 / 0.80
+    assert "Known gap: measured at match_sim 0.70; flown at 0.79" in lf.load_decisions()["reid_margin"]["source"]
+
+
+def test_known_gap_nearest_measured_rows_are_the_sweeps():
+    """The context rows either side of 0.79 are the supplementary rows, ALL / split all, at the current settings."""
+    nm = REC["known_gap"]["nearest_measured"]
+    sup = {(r["match_sim"], r["margin"]): r for r in ROWS
+           if r.get("supplementary") == "margin_x_cutoff_current" and r["dataset"] == "ALL" and r["split"] == "all"}
+    below = max(m for m, _ in sup if m < lockon.MATCH_SIM)
+    above = min(m for m, _ in sup if m > lockon.MATCH_SIM)
+    assert (below, above) == (0.75, 0.8)
+    assert set(nm) == {"what", "reading", f"match_sim {below:g}", f"match_sim {above:g}"}
+    for ms in (below, above):
+        tbl = nm[f"match_sim {ms:g}"]
+        assert [float(m) for m in tbl] == SUM["grid"]["margin"]
+        for m, rates in tbl.items():
+            r = sup[(ms, float(m))]
+            assert rates == {f: r[f] for f in RATES}, (ms, m)
+            assert (r["G"], r["spacing"], r["agg"]) == (CUR["G"], CUR["spacing"], CUR["agg"])
+            assert f"n_present_multi {r['n_present_multi']}, n_absent_multi {r['n_absent_multi']}" in nm["what"]
+    low = {m: sup[(0.7, m)] for m in SUM["grid"]["margin"]}
+    hi = nm["match_sim 0.8"]
+    for s in (f"margin 0: {hi['0']['wrong_present']}", f"margin 0.02: {hi['0.02']['wrong_present']}",
+              f"same split: {low[0.0]['wrong_present']} / {low[0.02]['wrong_present']}"):
+        assert s in nm["reading"], s
+    assert nm["reading"].startswith("Written by Claude") and "not a decision" in nm["reading"]
 
 
 def test_options_are_exactly_the_measured_margins():
@@ -153,7 +199,7 @@ def test_every_number_in_the_flight_decision_is_the_records():
     assert f"right re-locks {rights}" in src and f"present {wrongs}" in src
     assert f"within {REC['evidence']['reproduction']['worst_abs_diff']:.1e}" in src
     for num in re.findall(r"\d+\.\d+", src):                        # nothing else crept in
-        assert num in {"0.05", "0.02", "0.10", "0.70", "0.7875", "0.7583", "0.725", "0.5958", "0.1125",
+        assert num in {"0.05", "0.02", "0.10", "0.70", "0.79", "0.7875", "0.7583", "0.725", "0.5958", "0.1125",
                        "0.0667", "0.0167", "0.0042", "4.8"}, num
 
 

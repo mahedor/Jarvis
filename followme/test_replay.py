@@ -164,7 +164,7 @@ def test_replay_mismatch_stops(flight, tmp_path):
     out = tmp_path / "rp"
     p = run_replay(flight, out, "--match-sim", "0.8")
     assert p.returncode != 0 and "STOP: replay would not run what is flown" in p.stderr
-    assert "match_sim: decided 0.7, about to run 0.8" in p.stderr
+    assert "match_sim: decided 0.79, about to run 0.8" in p.stderr
     assert not out.exists()                                                     # stopped before any output
 
 
@@ -175,9 +175,9 @@ def test_replay_off_decisions_shows_and_saves_the_deviation(flight, tmp_path):
     assert p.stdout.rstrip().endswith("#" * 78)                                # repeated at the end, not scrolled away
     pf = json.loads((tmp_path / "replay_info.json").read_text())["preflight"]
     assert not pf["passed"] and pf["off_decisions"]
-    assert [(x["name"], x["decided"], x["actual"]) for x in pf["deviations"]] == [("match_sim", 0.7, 0.8)]
+    assert [(x["name"], x["decided"], x["actual"]) for x in pf["deviations"]] == [("match_sim", 0.79, 0.8)]
     rows = _rows(tmp_path)
-    assert rows and all("match_sim 0.8 (flown 0.7)" in r["deviation"] for r in rows)
+    assert rows and all("match_sim 0.8 (flown 0.79)" in r["deviation"] for r in rows)
 
 
 def test_replay_auto_lock_is_a_deviation(flight, tmp_path):
@@ -225,9 +225,9 @@ def test_lock_target_never_chooses_between_people():
 
 
 def test_label_must_name_every_deviating_value():
-    devs = [dict(name="match_sim", decided=0.7, actual=0.79)]
-    assert replay.label_problem("cutoff 0.79", devs) is None
-    assert "match_sim 0.79" in replay.label_problem("comparison run", devs)
+    devs = [dict(name="match_sim", decided=0.79, actual=0.7)]                # since 11-28 0.70 is the deviation
+    assert replay.label_problem("cutoff 0.70", devs) is None
+    assert "match_sim 0.7" in replay.label_problem("comparison run", devs)
     assert replay.label_problem("anything", []) is None
 
 
@@ -241,7 +241,7 @@ def test_label_replaces_the_frame_banner_but_keeps_the_deviation(flight, tmp_pat
     assert info["label"] == "cutoff 0.8" and info["frame_caption"] == "label"
     assert not info["preflight"]["passed"] and info["preflight"]["off_decisions"]
     assert [(x["name"], x["actual"]) for x in info["preflight"]["deviations"]] == [("match_sim", 0.8)]
-    assert all("match_sim 0.8 (flown 0.7)" in r["deviation"] for r in _rows(lab))  # still in commands.csv
+    assert all("match_sim 0.8 (flown 0.79)" in r["deviation"] for r in _rows(lab))  # still in commands.csv
     assert abs(_band_red_minus_blue(_first_frame(lab / "replay.mp4"))) < 30        # grey caption, not the red banner
     p = run_replay(flight, ban, "--match-sim", "0.8", "--off-decisions", "--max-frames", "30")
     assert p.returncode == 0, p.stderr[-2000:]

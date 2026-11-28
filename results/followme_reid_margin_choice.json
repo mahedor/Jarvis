@@ -1,5 +1,5 @@
 {
- "_about": "Decision record, written on 2026-11-27 (NOT a program output; the numbers were copied from the evidence by a script and are checked against it). margin is how much the best re-ID match must beat the runner-up by before lock-on re-locks onto it (lockon.MARGIN, used together with match_sim). Michael chose it by judgment among the four measured options; it is not the output of any argmax. lockon.py reads margin from this file and stops if it is missing. Every number below is checked against the evidence files (program outputs, committed byte-exact) by followme/test_reid_margin_evidence.py.",
+ "_about": "Decision record, written on 2026-11-27, known_gap added 2026-11-28 (NOT a program output; the numbers were copied from the evidence by a script and are checked against it). margin is how much the best re-ID match must beat the runner-up by before lock-on re-locks onto it (lockon.MARGIN, used together with match_sim). Michael chose it by judgment among the four measured options; it is not the output of any argmax. lockon.py reads margin from this file and stops if it is missing. Every number below is checked against the evidence files (program outputs, committed byte-exact) by followme/test_reid_margin_evidence.py.",
  "margin": 0.05,
  "decided_by": "Michael",
  "date": "2026-11-27",
@@ -44,6 +44,18 @@
    "VisDrone fps taken as 30 (v3)",
    "benchmark, not flight"
   ]
+ },
+ "known_gap": {
+  "measured_at_match_sim": 0.7,
+  "flown_at_match_sim": 0.79,
+  "since": "2026-11-28",
+  "note": "The margin was measured (and chosen, 2026-11-27) at match_sim 0.70. Since Michael's 2026-11-28 13:14 PST decision lockon.MATCH_SIM is 0.79 (results/followme_reid_cutoff.json), and the margin 0.05 is flown at 0.79 WITHOUT re-measurement: the sweep has no rows at match_sim 0.79 (its supplementary margin x cutoff rows are at 0.60 / 0.65 / 0.70 / 0.75 / 0.80, pooled over both halves, split 'all', not the check half the decision used). Re-running the sweep at 0.79 is Michael's call.",
+  "nearest_measured": {
+   "what": "The sweep's supplementary rows (supplementary 'margin_x_cutoff_current': GALLERY_MAX 12, ADD_EVERY_S 1.0, max), dataset ALL, split all (choose + check pooled: n_present_multi 668, n_absent_multi 657), at the two measured cutoffs either side of 0.79. Context only, not the decision's metric (check half) and not 0.79.",
+   "match_sim 0.75": {"0": {"right": 0.6617, "wrong_present": 0.0524, "none_present": 0.2859, "wrong_absent": 0.1826}, "0.02": {"right": 0.6362, "wrong_present": 0.0314, "none_present": 0.3323, "wrong_absent": 0.1355}, "0.05": {"right": 0.5928, "wrong_present": 0.012, "none_present": 0.3952, "wrong_absent": 0.07}, "0.1": {"right": 0.4865, "wrong_present": 0.003, "none_present": 0.5105, "wrong_absent": 0.0228}},
+   "match_sim 0.8": {"0": {"right": 0.4865, "wrong_present": 0.0254, "none_present": 0.488, "wrong_absent": 0.0624}, "0.02": {"right": 0.482, "wrong_present": 0.0195, "none_present": 0.4985, "wrong_absent": 0.0487}, "0.05": {"right": 0.4581, "wrong_present": 0.0105, "none_present": 0.5314, "wrong_absent": 0.0304}, "0.1": {"right": 0.3892, "wrong_present": 0.0015, "none_present": 0.6093, "wrong_absent": 0.0137}},
+   "reading": "Written by Claude 2026-11-28 from these rows, not a decision by Michael. At 0.80 the cutoff alone already keeps wrong re-locks with the target present low (margin 0: 0.0254; margin 0.02: 0.0195; at 0.70, same split: 0.1003 / 0.0629), so the reason given for rejecting 0.02 (~7% wrong with him present, measured at 0.70) does not carry over unchanged; 0.05 still has fewer wrong re-locks than 0.02 and more right ones than 0.10 at both 0.75 and 0.80. Not re-decided."
+  }
  },
  "metric": "Rates per trial, from the sweep rows at lockon.py's settings at the time (GALLERY_MAX 12, ADD_EVERY_S 1.0 s, max cosine to the gallery, match_sim 0.70) with only the margin changed (the summary's one_at_a_time_from_current.margin). A trial = a target's gallery, then a query frame 1 / 3 / 10 s after its last sample. right / wrong_present / none_present: target in the query frame with at least one stranger; the re-lock went to the target / to a stranger / to nobody. wrong_absent: target not in the frame, at least two strangers; a stranger was re-locked. Rule = lockon.TargetLock: accept the top candidate if top >= match_sim and top - runner-up >= margin.",
  "trial_counts": {

@@ -314,7 +314,7 @@ def test_preflight_mismatch_stops():
            "--out", str(HERE / "_test_follow_out"), "--match-sim", "0.8", "--conf-person", "0.3", "--conf-vehicle", "0.3"]
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=120, cwd=HERE)
     assert p.returncode != 0 and "STOP: not flying what was decided" in p.stderr
-    assert "match_sim: decided 0.7, about to run 0.8" in p.stderr and "detection_cutoffs" in p.stderr
+    assert "match_sim: decided 0.79, about to run 0.8" in p.stderr and "detection_cutoffs" in p.stderr
     assert "Logging to" not in p.stdout                               # stopped before any flight folder or loop
 
 
@@ -323,7 +323,7 @@ def test_preflight_override_is_logged():
     assert "DELIBERATE DEVIATIONS" in out
     pf = _latest_drone_json()["preflight"]
     assert not pf["passed"] and pf["off_decisions"]
-    assert [(x["name"], x["decided"], x["actual"]) for x in pf["deviations"]] == [("match_sim", 0.7, 0.8)]
+    assert [(x["name"], x["decided"], x["actual"]) for x in pf["deviations"]] == [("match_sim", 0.79, 0.8)]
 
 
 def test_tracker_decision_is_the_benchmark_winner():
