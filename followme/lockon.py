@@ -17,6 +17,16 @@ Pieces:
                 runner-up by MARGIN. Each candidate gets a few quick checks (CHECKS_PER_TRACK), then is looked at
                 again every RETRY_S. Only clean boxes are candidates (same rule as gallery samples).
   * No gallery yet (embedder missing, or lost before the first sample): stays lost; it never guesses.
+  * A look counts when it is REQUESTED (11-28 race fix): wants_embedding runs on the detector thread and update() on
+    the main loop, so the next detector cycle could ask again before the previous vector was applied, and two
+    near-identical crops ~50 ms apart used two of the CHECKS_PER_TRACK. Now wants_embedding records the look (count +
+    time) and marks it pending; update() applies the vector once without counting it again. A vector that arrives
+    without a request (tests feeding update() directly) still counts as a look, as before.
+  * No RETRY_S wait during the spin search (Michael 2026-11-28 16:35 PST, "let's also drop the 2-second wait for
+    spins"): FollowLogic sets retry_wait False while spinning, so a refused track keeps being looked at every
+    RECHECK_S for as long as it is in view. Following / hovering: RETRY_S (2.0 s) as before.
+  * Stop-and-look (11-28, live_follow.FollowLogic, opt-in --search-mode pause): search_candidates / fresh_look / refused let the spin search
+    stop for a candidate and give it CHECKS_PER_TRACK looks from a still view (fresh_look, after a settle time).
 
 Lock rule (Michael 2026-11-20): lock on ONLY when you click someone, and stay on that track ID. If the ID is lost,
 try to find THEM again (re-ID match against their gallery), but never lock onto anyone new: no nearest-box fallback
@@ -33,6 +43,7 @@ test_reid_margin_evidence.py checks it.
 Pure logic + a thin embedder wrapper; no drone I/O, so it is unit-tested.
 """
 import json
+import threading
 import time
 from pathlib import Path
 
@@ -157,31 +168,43 @@ class TargetLock:
     def __init__(self, person_ids, match_sim=MATCH_SIM, margin=MARGIN, auto_lock=False):
         self.person_ids, self.match_sim, self.margin = set(person_ids), match_sim, margin
         self.auto_lock = auto_lock        # False = lock only on a click (Michael 11-20)
+        self._mx = threading.RLock()      # wants_embedding runs on the detector thread, update() on the main loop
+        self.retry_wait = True            # False while live_follow's spin search runs (Michael 11-28: no RETRY_S wait
+                                          # for spins): a refused track is looked at again every RECHECK_S, not RETRY_S
         self.reset()
 
     def reset(self):
-        self.target_id = None
-        self.gallery = []                 # list of vectors
-        self.last_add = -1e9
-        self.last_box = None
-        self.lost_since = None
-        self.checked = {}                 # tid -> (n_checks, last_check_t, best_sim) while lost
-        self.picked_by = "auto"
-        self.last_event = ""
-        self.target_is_person = True      # False when a vehicle was clicked (11-19)
-        self.last_sim = None              # similarity of the most recent re-ID re-lock (logged)
+        with self._mx:
+            self.target_id = None
+            self.gallery = []                 # list of vectors
+            self.last_add = -1e9
+            self.last_box = None
+            self.lost_since = None
+            self.checked = {}                 # tid -> (n_looks, last_look_t, best_sim) while lost; a look counts when
+                                              # requested (wants_embedding), its vector raises best_sim when it arrives
+            self.pending = {}                 # tid -> request time: looks requested whose vector is not applied yet
+            self.not_before = {}              # tid -> no look before this time (fresh_look: let a stopped drone settle)
+            self.picked_by = "auto"
+            self.last_event = ""
+            self.target_is_person = True      # False when a vehicle was clicked (11-19)
+            self.last_sim = None              # similarity of the most recent re-ID re-lock (logged)
 
     # -- choosing ---------------------------------------------------------
     def pick(self, tid, tracks=None, by="you"):
         """Lock onto track `tid`. Picking a new person starts a fresh gallery."""
-        if tid != self.target_id:
-            self.gallery, self.last_add = [], -1e9
-        self.target_id, self.picked_by, self.lost_since, self.checked = tid, by, None, {}
-        if tracks is not None:
-            t = next((t for t in tracks if t[4] == tid), None)
-            if t is not None:
-                self.last_box = tuple(t[:4])
-                self.target_is_person = t[5] in self.person_ids
+        with self._mx:
+            if tid != self.target_id:
+                self.gallery, self.last_add = [], -1e9
+            self.target_id, self.picked_by, self.lost_since = tid, by, None
+            self._clear_checks()
+            if tracks is not None:
+                t = next((t for t in tracks if t[4] == tid), None)
+                if t is not None:
+                    self.last_box = tuple(t[:4])
+                    self.target_is_person = t[5] in self.person_ids
+
+    def _clear_checks(self):
+        self.checked, self.pending, self.not_before = {}, {}, {}
 
     def _people(self, tracks):
         return [t for t in tracks if t[5] in self.person_ids]
@@ -203,24 +226,65 @@ class TargetLock:
 
     # -- which crops to embed this frame (cheap: usually 0 or 1) -----------
     def wants_embedding(self, tracks, now, W=None, H=None):
-        if not self.target_is_person:
-            return []                                       # OSNet only knows people
-        people = self._people(tracks)
-        tgt = next((t for t in people if t[4] == self.target_id), None)
-        if tgt is not None:
-            if now - self.last_add >= ADD_EVERY_S and self._clean_sample(tgt, people, W, H):
-                return [tgt[4]]
-            return []
-        if self.target_id is None or not self.gallery:
-            return []
-        want = []
-        for t in people:
-            if not self._clean_sample(t, people, W, H):
-                continue                                    # fragment / partial / crowded box: never a candidate
-            n, last_t, _ = self.checked.get(t[4], (0, -1e9, None))
-            if (n < CHECKS_PER_TRACK and now - last_t >= RECHECK_S) or now - last_t >= RETRY_S:
-                want.append(t[4])
-        return want
+        """Track ids to embed this detector cycle. While lost, each candidate returned is recorded as a look right
+        here (count + time, marked pending), so a second cycle before update() applied the first cannot ask again."""
+        with self._mx:
+            if not self.target_is_person:
+                return []                                   # OSNet only knows people
+            people = self._people(tracks)
+            tgt = next((t for t in people if t[4] == self.target_id), None)
+            if tgt is not None:
+                if now - self.last_add >= ADD_EVERY_S and self._clean_sample(tgt, people, W, H):
+                    return [tgt[4]]
+                return []
+            if self.target_id is None or not self.gallery:
+                return []
+            want = []
+            for t in people:
+                if not self._clean_sample(t, people, W, H):
+                    continue                                # fragment / partial / crowded box: never a candidate
+                if now < self.not_before.get(t[4], -1e9):
+                    continue                                # stop-and-look: the drone is still settling
+                n, last_t, best = self.checked.get(t[4], (0, -1e9, None))
+                due = now - last_t >= RECHECK_S
+                if (due and (n < CHECKS_PER_TRACK or not self.retry_wait)) or now - last_t >= RETRY_S:
+                    want.append(t[4])
+                    self.checked[t[4]] = (n + 1, now, best)     # the look counts now (11-28 race fix)
+                    self.pending[t[4]] = now
+            return want
+
+    # -- stop-and-look support for the spin search (live_follow.FollowLogic, 11-28) --------
+    def search_candidates(self, tracks, W=None, H=None):
+        """People the search could re-lock onto right now: the target is lost, a gallery exists, and the box passes
+        the clean-sample rule (what wants_embedding would look at; fragments / edge boxes / overlaps never count)."""
+        with self._mx:
+            if not self.target_is_person or self.target_id is None or not self.gallery:
+                return []
+            people = self._people(tracks)
+            if any(t[4] == self.target_id for t in people):
+                return []
+            return [t for t in people if self._clean_sample(t, people, W, H)]
+
+    def fresh_look(self, tid, not_before):
+        """Give track `tid` CHECKS_PER_TRACK new looks, none before `not_before` (the drone has stopped to look).
+        Its best similarity so far is kept; a vector already requested is still applied, without counting."""
+        with self._mx:
+            _, last_t, best = self.checked.get(tid, (0, -1e9, None))
+            self.checked[tid] = (0, last_t, best)
+            self.not_before[tid] = not_before
+
+    def best_checked_sim(self):
+        """Highest similarity among the candidates looked at while lost (follow.csv best_sim), read under the lock:
+        the detector thread adds to `checked` since the 11-28 race fix, so never iterate it unlocked."""
+        with self._mx:
+            return max((c[2] for c in self.checked.values() if c[2] is not None), default=None)
+
+    def refused(self, tid):
+        """True once `tid`'s CHECKS_PER_TRACK quick looks are in without a re-lock (the last one no longer pending;
+        looks beyond those, e.g. the spin search's no-wait rechecks, don't un-refuse it)."""
+        with self._mx:
+            n = self.checked.get(tid, (0, -1e9, None))[0]
+            return n > CHECKS_PER_TRACK or (n == CHECKS_PER_TRACK and tid not in self.pending)
 
     def _clean_sample(self, tgt, people, W=None, H=None):
         if tgt[6] < MIN_CONF_ADD or (tgt[3] - tgt[1]) < MIN_BOX_H_ADD:
@@ -239,6 +303,10 @@ class TargetLock:
         """vecs: {track_id: vector} for the ids wants_embedding returned (missing ones are fine).
         Returns (target_track or None, event). Events: following, first_lock, gallery_add, reacquired_reid,
         lost, searching, no_target."""
+        with self._mx:
+            return self._update(tracks, vecs, now, W, H)
+
+    def _update(self, tracks, vecs, now, W=None, H=None):
         people = self._people(tracks)
         if self.target_id is None:
             if not self.auto_lock:
@@ -255,7 +323,8 @@ class TargetLock:
 
         tgt = next((t for t in people if t[4] == self.target_id), None)
         if tgt is not None:
-            self.lost_since, self.checked, self.last_box = None, {}, tuple(tgt[:4])
+            self.lost_since, self.last_box = None, tuple(tgt[:4])
+            self._clear_checks()
             v = vecs.get(tgt[4])
             if v is not None and len(v):
                 self.gallery.append(np.asarray(v, np.float32))
@@ -272,9 +341,13 @@ class TargetLock:
         for tid, v in vecs.items():
             if v is None or not len(v):
                 continue
-            n, _, best = self.checked.get(tid, (0, -1e9, None))
+            n, last_t, best = self.checked.get(tid, (0, -1e9, None))
             s = self.similarity(v)
-            self.checked[tid] = (n + 1, now, s if best is None else max(best, s))
+            best = s if best is None else max(best, s)
+            if self.pending.pop(tid, None) is not None:
+                self.checked[tid] = (n, last_t, best)       # counted when requested: apply it once, don't recount
+            else:
+                self.checked[tid] = (n + 1, now, best)      # a vector nobody requested (direct callers): one look
         scored = sorted(((c[2], tid) for tid, c in self.checked.items()
                          if c[2] is not None and any(p[4] == tid for p in people)), reverse=True)
         if scored:
@@ -282,7 +355,8 @@ class TargetLock:
             runner = scored[1][0] if len(scored) > 1 else -1.0
             if best >= self.match_sim and best - runner >= self.margin:
                 t = next(p for p in people if p[4] == tid)
-                self.target_id, self.lost_since, self.checked, self.last_box = tid, None, {}, tuple(t[:4])
+                self.target_id, self.lost_since, self.last_box = tid, None, tuple(t[:4])
+                self._clear_checks()
                 self.last_sim = best
                 return t, self._ev("reacquired_reid")
         return None, self._ev("lost")

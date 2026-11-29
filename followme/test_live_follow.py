@@ -617,3 +617,255 @@ def test_precision_is_a_preflight_decision(tmp_path):
             lf.enforce_decisions(r, False)
     # read from the files when not passed in: the default model's precision is whatever its folder says
     assert lf.running_settings(a, True)["detector_precision"] == lf.detector_precision(a.model)["precision"]
+
+
+# ---- 11-28 stop-and-look during the spin search (Michael approved 16:29 PST) ----
+import numpy as np  # noqa: E402
+
+A_VEC = np.array([1, 0, 0], np.float32)          # the target
+B_VEC = np.array([0, 1, 0], np.float32)          # a stranger
+
+
+def lost_and_spinning(**kw):
+    """Target id 1 followed with a gallery, then lost at t 1003; returns (logic, t, yaw) with the drone spinning.
+    Stop-and-look on (search_pause_s = SEARCH_PAUSE_S) unless the caller says otherwise."""
+    kw.setdefault("search_pause_s", lf.SEARCH_PAUSE_S)
+    L = logic(lost_s=1.0, **kw); t0 = 1000.0
+    for i in range(4):                                            # first step locks, the next three add samples
+        L.step([person(1000, tid=1)], t0 + i, t0 + i, W, H, dict(TEL, drone_yaw_deg=0.0), {1: A_VEC})
+    assert len(L.lock.gallery) == 3
+    t, yaw = t0 + 3 + 1.5, 0.0
+    cmd, info = L.step([], t, t, W, H, dict(TEL, drone_yaw_deg=yaw))
+    assert info["state"].startswith("SEARCH (spinning") and cmd["yaw"] > 0
+    return L, t, yaw
+
+
+def run(L, tracks, t, yaw, vec_for=None):
+    """One detector cycle as live: lock-on says which crops to embed, the follow logic gets their vectors."""
+    want = L.wants_embedding(tracks, t, W, H)
+    vecs = {i: vec_for(i) for i in want} if vec_for else {}
+    return L.step(tracks, t, t, W, H, dict(TEL, drone_yaw_deg=yaw), vecs)
+
+
+def test_pause_starts_when_a_candidate_appears_mid_spin_and_holds_yaw_zero():
+    L, t, yaw = lost_and_spinning()
+    t += 0.1; yaw += 4
+    cmd, info = run(L, [person(600, tid=7)], t, yaw)
+    assert info["state"] == "SEARCH (paused: checking id 7, 0.0/2.0 s)"
+    assert all(v == 0 for v in cmd.values())                      # hover: yaw 0, and roll / pitch / gaz stay 0
+    for k in range(1, 8):                                         # no vectors yet: still paused, still yaw 0
+        cmd, info = run(L, [person(600, tid=7)], t + 0.1 * k, yaw)
+        assert info["state"].startswith("SEARCH (paused: checking id 7") and all(v == 0 for v in cmd.values())
+    assert "0.7/2.0 s" in info["state"]
+
+
+def test_no_look_until_the_drone_settles():
+    L, t, yaw = lost_and_spinning()
+    run(L, [person(600, tid=7)], t + 0.1, yaw)                    # pause starts at t + 0.1
+    assert L.wants_embedding([person(600, tid=7)], t + 0.1 + lf.SEARCH_SETTLE_S - 0.01, W, H) == []
+    assert L.wants_embedding([person(600, tid=7)], t + 0.1 + lf.SEARCH_SETTLE_S, W, H) == [7]
+
+
+def test_relock_during_pause_goes_to_follow():
+    L, t, yaw = lost_and_spinning()
+    tr = [person(600, tid=7)]
+    run(L, tr, t + 0.1, yaw)
+    for k in range(1, 30):
+        cmd, info = run(L, tr, t + 0.1 + 0.05 * k, yaw, lambda i: A_VEC)   # him, seen still
+        if info["state"] == "FOLLOWING":
+            break
+    assert info["state"] == "FOLLOWING" and L.target_id == 7 and info["event"] == "reacquired_reid"
+    assert 0.05 * k >= lf.SEARCH_SETTLE_S                         # the re-lock came from a look after the settle
+    assert L.pause is None and not L.paused_ids and L.turned_deg == 0.0
+
+
+def test_refusal_resumes_the_spin_and_turned_deg_keeps_counting():
+    L, t, yaw = lost_and_spinning()
+    for _ in range(5):                                            # spinning: 10 deg per step to the right
+        t += 0.1; yaw += 10
+        cmd, info = run(L, [], t, yaw)
+    before = L.turned_deg
+    assert before == 50 and cmd["yaw"] > 0
+    tr = [person(600, tid=7)]
+    t += 0.1; yaw += 3                                             # stop command; drone decelerates 3 deg
+    cmd, info = run(L, tr, t, yaw)
+    assert info["state"].startswith("SEARCH (paused") and cmd["yaw"] == 0
+    for k in range(40):                                           # a stranger: three still looks, all refused
+        t += 0.05
+        cmd, info = run(L, tr, t, yaw, lambda i: B_VEC)
+        if not info["state"].startswith("SEARCH (paused"):
+            break
+    assert info["state"].startswith("SEARCH (spinning") and "id 7 refused after" in info["state"]
+    assert cmd["yaw"] > 0                                         # same direction as before the pause
+    assert L.turned_deg == before + 3                             # real rotation only, not reset by the pause
+    assert L.lock.checked[7][0] == 3                              # exactly CHECKS_PER_TRACK still looks
+    t += 0.1; yaw += 10
+    run(L, tr, t, yaw)
+    assert L.turned_deg == before + 13
+
+
+def test_one_pause_per_track_id_per_search():
+    L, t, yaw = lost_and_spinning()
+    tr = [person(600, tid=7)]
+    run(L, tr, t + 0.1, yaw)
+    t += 0.1 + lf.SEARCH_PAUSE_S + 0.01                           # no result in time: the pause ends
+    cmd, info = run(L, tr, t, yaw)
+    assert info["state"].startswith("SEARCH (spinning") and "not matched in time" in info["state"]
+    for k in range(1, 30):                                        # still in view (or back after leaving): no 2nd pause
+        cmd, info = run(L, tr, t + 0.1 * k, yaw + k)
+        assert info["state"].startswith("SEARCH (spinning") and cmd["yaw"] > 0
+    cmd, info = run(L, tr + [person(200, tid=8)], t + 3.1, yaw + 31)   # a new id does get its pause
+    assert info["state"].startswith("SEARCH (paused: checking id 8")
+
+
+def test_candidate_leaving_view_resumes_the_spin():
+    L, t, yaw = lost_and_spinning()
+    run(L, [person(600, tid=7)], t + 0.1, yaw)
+    cmd, info = run(L, [], t + 0.3, yaw)
+    assert info["state"].startswith("SEARCH (spinning") and "id 7 left view" in info["state"] and cmd["yaw"] > 0
+
+
+def test_fragments_and_refused_tracks_do_not_pause():
+    L, t, yaw = lost_and_spinning()
+    edge = (0.0, 300, 80, 500, 7, 0, 0.9)                         # cut off by the frame edge
+    weak = (500, 300, 580, 500, 8, 0, 0.3)                        # low confidence
+    cmd, info = run(L, [edge, weak], t + 0.1, yaw)
+    assert info["state"].startswith("SEARCH (spinning") and cmd["yaw"] > 0
+    L2, t2, yaw2 = lost_and_spinning()
+    for k in range(3):                                            # id 9 refused before it reached the spin
+        L2.lock.update([person(600, tid=9)], {i: B_VEC for i in L2.lock.wants_embedding([person(600, tid=9)],
+                                                                                        t2 - 0.9 + 0.31 * k, W, H)},
+                       t2 - 0.9 + 0.31 * k, W, H)
+    assert L2.lock.refused(9)
+    cmd, info = run(L2, [person(600, tid=9)], t2 + 0.1, yaw2)
+    assert info["state"].startswith("SEARCH (spinning")
+
+
+def test_search_timeout_counts_spinning_time_only():
+    L, t_spin, _ = lost_and_spinning(search_s=3.0)               # lost at 1003; spinning since 1004.5
+    lost_at = 1003.0
+    t = t_spin + 0.1
+    run(L, [person(600, tid=7)], t, None)                         # no telemetry: only the timeout ends the search
+    t += lf.SEARCH_PAUSE_S + 0.01
+    cmd, info = run(L, [person(600, tid=7)], t, None)             # the pause ends ("not matched in time")
+    assert info["state"].startswith("SEARCH (spinning")
+    paused = L.paused_s
+    assert abs(paused - (lf.SEARCH_PAUSE_S + 0.01)) < 1e-6
+    t_end = lost_at + L.lost_s + L.search_s                       # where the search used to end
+    cmd, info = run(L, [], t_end + 0.5, None)                     # without the extension this would be LOST
+    assert info["state"].startswith("SEARCH (spinning") and cmd["yaw"] != 0
+    cmd, info = run(L, [], t_end + paused - 0.01, None)
+    assert info["state"].startswith("SEARCH (spinning")
+    cmd, info = run(L, [], t_end + paused + 0.02, None)
+    assert info["state"].startswith("LOST") and all(v == 0 for v in cmd.values())
+
+
+def test_pause_can_be_switched_off():
+    L, t, yaw = lost_and_spinning(search_pause_s=0)
+    cmd, info = run(L, [person(600, tid=7)], t + 0.1, yaw)
+    assert info["state"].startswith("SEARCH (spinning") and cmd["yaw"] > 0
+
+
+def test_default_is_the_plain_spin_with_no_pause():
+    assert lf.FollowLogic({0}, max_speed=20).search_pause_s == 0
+    L, t, yaw = lost_and_spinning(search_pause_s=0.0)
+    for k in range(1, 20):
+        cmd, info = run(L, [person(600, tid=7)], t + 0.1 * k, yaw + k, lambda i: B_VEC)
+        assert info["state"].startswith("SEARCH (spinning") and cmd["yaw"] > 0
+    live = lf.build_parser().parse_args([])
+    assert live.search_mode == "spin" and lf.make_follow_logic({0}, live).search_pause_s == 0
+    pause = lf.build_parser().parse_args(["--search-mode", "pause"])
+    assert lf.make_follow_logic({0}, pause).search_pause_s == lf.SEARCH_PAUSE_S
+
+
+def test_spin_search_rechecks_refused_tracks_without_the_2s_wait():
+    # Michael 11-28 16:35 PST: "let's also drop the 2-second wait for spins". Each pass keeps a person in view only
+    # ~1.4-1.85 s, so after 3 quick checks RETRY_S meant no further look on that pass.
+    L, t, yaw = lost_and_spinning(search_pause_s=0.0)
+    tr, asks = [person(600, tid=7)], []
+    for k in range(1, 31):                                        # 1.5 s in view, detector every 50 ms
+        tk = t + 0.05 * k
+        if L.wants_embedding(tr, tk, W, H):
+            asks.append(tk)
+        cmd, info = L.step(tr, tk, tk, W, H, dict(TEL, drone_yaw_deg=yaw + k), {7: B_VEC} if asks and asks[-1] == tk else {})
+        assert info["state"].startswith("SEARCH (spinning")
+    assert len(asks) == 5                                         # every RECHECK_S for 1.5 s, not 3 then a 2 s wait
+    assert all(b - a >= 0.3 - 1e-9 for a, b in zip(asks, asks[1:]))
+    assert L.lock.retry_wait is False
+
+
+def test_retry_wait_stays_outside_the_spin():
+    L = logic(lost_s=1.0, search_s=3.0); t0 = 1000.0
+    for i in range(4):
+        L.step([person(1000, tid=1)], t0 + i, t0 + i, W, H, TEL, {1: A_VEC})
+    assert L.lock.retry_wait is True                              # following
+    cmd, info = L.step([], t0 + 3.5, t0 + 3.5, W, H, TEL)
+    assert info["state"].startswith("SEARCHING (hover)") and L.lock.retry_wait is True   # LOST_S hover
+    cmd, info = L.step([], t0 + 4.5, t0 + 4.5, W, H, TEL)
+    assert info["state"].startswith("SEARCH (spinning") and L.lock.retry_wait is False
+    cmd, info = L.step([], t0 + 8.5, t0 + 8.5, W, H, TEL)          # timeout: LOST -> HOVER
+    assert info["state"].startswith("LOST") and L.lock.retry_wait is True
+    L.step([], t0 + 4.5, t0 + 4.5, W, H, TEL)
+    L.observe([], t0 + 4.6, t0 + 4.6, W, H)                       # MANUAL
+    assert L.lock.retry_wait is True
+    L2 = logic(lost_s=1.0, retry_during_search=True)              # the old behaviour, if ever wanted again
+    for i in range(4):
+        L2.step([person(1000, tid=1)], t0 + i, t0 + i, W, H, TEL, {1: A_VEC})
+    cmd, info = L2.step([], t0 + 4.5, t0 + 4.5, W, H, TEL)
+    assert info["state"].startswith("SEARCH (spinning") and L2.lock.retry_wait is True
+
+
+def test_search_mode_and_retry_are_decisions():
+    dec = {k: v["value"] for k, v in lf.load_decisions().items()}
+    assert dec["search_mode"] == lf.SEARCH_MODE == "spin"
+    assert dec["retry_during_search"] is lf.RETRY_DURING_SEARCH is False
+    live = lf.build_parser().parse_args([])
+    run_ = lf.running_settings(live, True, precision="INT8")
+    assert run_["search_mode"] == "spin" and run_["retry_during_search"] is False
+    pause = lf.build_parser().parse_args(["--search-mode", "pause"])
+    r = lf.check_decisions(lf.running_settings(pause, True, precision="INT8"), lf.load_decisions(), set())
+    assert [(x["name"], x["actual"]) for x in r["deviations"]] == [("search_mode", "pause")]
+    assert "comparison search-mode pause" in lf.search_mode_problem(pause)
+    assert lf.search_mode_problem(lf.build_parser().parse_args(["--search-mode", "pause", "--off-decisions"]))
+    ok = lf.build_parser().parse_args(["--search-mode", "pause", "--off-decisions", "--label", "comparison search-mode pause"])
+    assert lf.search_mode_problem(ok) is None and lf.search_mode_problem(live) is None
+    import replay
+    assert replay.label_problem("comparison search-mode pause", r["deviations"]) is None
+    assert replay.label_problem("comparison", r["deviations"])
+
+
+def test_search_mode_pause_needs_off_decisions_and_label_end_to_end():
+    cmd = [sys.executable, str(HERE / "live_follow.py"), "--fake", "--fake-detector", "--headless", "--seconds", "2",
+           "--out", str(HERE / "_test_follow_out"), "--search-mode", "pause", "--off-decisions"]
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=120, cwd=HERE)
+    assert p.returncode != 0 and "--search-mode pause is a comparison mode" in p.stderr
+    out, rows = run_fake("q@1", 2, ("--search-mode", "pause", "--off-decisions", "--label", "comparison search-mode pause"))
+    assert "SEARCH MODE: stop-and-look (comparison)" in out
+    info = _latest_drone_json()
+    assert info["running"]["search_mode"] == "pause" and info["label"] == "comparison search-mode pause"
+    assert [x["name"] for x in info["preflight"]["deviations"]] == ["search_mode"]
+
+
+def test_pause_tilts_the_gimbal_toward_the_candidate_with_zero_yaw():
+    # Michael 11-28 16:39 PST: while paused, centre the candidate vertically the way FOLLOW does; yaw stays 0
+    def box(y1, tid=7):
+        return (560, y1, 640, y1 + 120, tid, 0, 0.9)
+    for y1, sign in ((560, -1), (40, +1)):                        # low in the frame -> tilt down; high -> tilt up
+        L, t, yaw = lost_and_spinning()
+        deltas = []
+        for k in range(6):
+            cmd, info = run(L, [box(y1)], t + 0.1 + 0.05 * k, yaw)
+            assert info["state"].startswith("SEARCH (paused") and all(v == 0 for v in cmd.values())
+            deltas.append(info["gimbal_delta"])
+        assert all(d * sign > 0 for d in deltas) and abs(deltas[-1]) > abs(deltas[0])   # FOLLOW's smoothing
+        cmd, info = run(L, [], t + 1.0, yaw)                       # pause over (left view): no tilt while spinning
+        assert info["state"].startswith("SEARCH (spinning") and info["gimbal_delta"] == 0.0
+    L, t, yaw = lost_and_spinning()
+    cmd, info = run(L, [box(300)], t + 0.1, yaw)                   # centred (box centre at H/2): no tilt
+    assert info["gimbal_delta"] == 0.0
+
+
+def test_pause_gimbal_goes_through_the_follow_gimbal_path():
+    import inspect
+    src = inspect.getsource(lf.main)
+    assert 'cmd, info = logic.step(tracks, det_t, now, W, H, tel, vecs)\n                if info["gimbal_delta"]' in src

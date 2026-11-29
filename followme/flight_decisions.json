@@ -84,6 +84,18 @@
    "source": "Michael 11-26: 'We can keep the 1 second spin': after the target is lost, hover LOST_S = 1.0 s (the tracker often gets them back under the same ID), then start the 360 search. Value unchanged since the code was first committed (ce5675a, replay.LOST_S; now live_follow.LOST_S).",
    "date": "2026-11-26",
    "skip_with": []
+  },
+  "search_mode": {
+   "value": "spin",
+   "source": "Michael 2026-11-28 16:35 PST: the default flight behaviour stays the plain two-way spin (no stop-and-look). Stop-and-look (approved 16:29 PST after the 11-28 flight diagnosis: OSNet scored him 0.57-0.71 on spinning views vs 0.80-0.84 still) is built as an opt-in comparison mode, --search-mode pause, flown only with --off-decisions and a --label naming it (live_follow.search_mode_problem); he flies the default first, maybe the pause variant later. Its constants SEARCH_PAUSE_S 2.0 / SEARCH_SETTLE_S 0.5 are chosen 11-28, not measured.",
+   "date": "2026-11-28",
+   "skip_with": []
+  },
+  "retry_during_search": {
+   "value": false,
+   "source": "Michael 2026-11-28 16:35 PST: \"let's also drop the 2-second wait for spins\". While the spin search runs, lock-on does not apply RETRY_S (2.0 s) to refused tracks: it keeps looking every RECHECK_S (0.3 s) for as long as the track is in view (lockon.TargetLock.retry_wait, set by FollowLogic; live_follow.RETRY_DURING_SEARCH). Following / hovering keep RETRY_S 2.0 (unchanged; Michael is still deciding about it). Reason: on the 11-28 flight each spinning pass kept him in view only ~1.4-1.85 s, so after three quick checks the 2 s wait meant no further look on that pass.",
+   "date": "2026-11-28",
+   "skip_with": []
   }
  }
 }

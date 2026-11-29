@@ -32,7 +32,7 @@ the real drone; map position logged numbers but is not yet checked against reali
 | `flight_plan_1128.txt` | Print copy of the 11-28 comparison flight plan |
 | `blind_spot_check.py` | The dusk blind spot on flight `20261029_182029` (frames 3507-3879, every 6th) re-checked with today's flight detector: hits per model in gap_fps.py's region, per-frame JSON + a short clip. See Talk videos (Nov 28) |
 | `progression.py` | The progression video (11-28): one flight replayed through each build stage (stock YOLOv8n -> VisDrone only -> flight model at 0.25 -> F1-max cutoffs -> INT8 -> tuned tracker), the same moment one stage after another, captioned with what each replay measured; `progression.json` holds the numbers. See Progression video (Nov 28) |
-| `test_*.py` | 294 tests: logic on made-up inputs, full runs against the fake drone, the cutoffs recomputed from the sweeps' curves, `.pt` and INT8 (`test_cutoffs_evidence.py`), the re-lock cutoff checked against its evidence (`test_reid_evidence.py`), the re-lock margin checked against the lock-on settings sweep (`test_reid_margin_evidence.py`), replay running the flight program's settings (`test_replay.py`), the tuned tracker settings checked against their record and the sweep, and the detector precision read from the export (`test_live_follow.py`), the flight log + its annotations (`test_flight_log.py`), the tracker speed timer (`test_time_trackers.py`), the side-by-side videos on tiny synthetic clips (`test_side_by_side.py`), and the flight-vs-bench work: per-cycle timing, the comparison trackers and their construction, `flight_vs_bench.py` on synthetic flights, the flight plan's commands (`test_flight_vs_bench.py`), the blind-spot re-check: gap_fps.py's frames and region, the file-boundary mapping, the hit rule, stops (`test_blind_spot_check.py`), the progression video's stages: each passes replay's check with exactly its declared deviations and a label naming them, one change per stage, a full run on a fake-drone flight (`test_progression.py`) |
+| `test_*.py` | 316 tests: logic on made-up inputs, full runs against the fake drone, the cutoffs recomputed from the sweeps' curves, `.pt` and INT8 (`test_cutoffs_evidence.py`), the re-lock cutoff checked against its evidence (`test_reid_evidence.py`), the re-lock margin checked against the lock-on settings sweep (`test_reid_margin_evidence.py`), replay running the flight program's settings (`test_replay.py`), the tuned tracker settings checked against their record and the sweep, and the detector precision read from the export (`test_live_follow.py`), the flight log + its annotations (`test_flight_log.py`), the tracker speed timer (`test_time_trackers.py`), the side-by-side videos on tiny synthetic clips (`test_side_by_side.py`), and the flight-vs-bench work: per-cycle timing, the comparison trackers and their construction, `flight_vs_bench.py` on synthetic flights, the flight plan's commands (`test_flight_vs_bench.py`), the blind-spot re-check: gap_fps.py's frames and region, the file-boundary mapping, the hit rule, stops (`test_blind_spot_check.py`), the progression video's stages: each passes replay's check with exactly its declared deviations and a label naming them, one change per stage, a full run on a fake-drone flight (`test_progression.py`) |
 
 ## Folders
 
@@ -69,9 +69,10 @@ Check: `python -c "import lockon; e, n = lockon.make_embedder('osnet'); print(n)
 ```bash
 cd /mnt/c/Users/mahed/OneDrive/Documents/Jarvis/jarvis-lean/followme
 source ~/jarvis-follow/bin/activate
-python -m pytest -q test_live_follow.py test_lockon.py test_geo.py test_lookhere.py test_drone_settings.py test_cutoffs_evidence.py test_reid_evidence.py test_reid_margin_evidence.py test_replay.py test_flight_log.py test_time_trackers.py test_side_by_side.py test_flight_vs_bench.py test_blind_spot_check.py test_progression.py   # expect 294 passed
+python -m pytest -q test_live_follow.py test_lockon.py test_geo.py test_lookhere.py test_drone_settings.py test_cutoffs_evidence.py test_reid_evidence.py test_reid_margin_evidence.py test_replay.py test_flight_log.py test_time_trackers.py test_side_by_side.py test_flight_vs_bench.py test_blind_spot_check.py test_progression.py   # expect 316 passed
 python live_follow.py                                                     # laptop on the drone's Wi-Fi (INT8 + OSNet by default)
 python live_follow.py --fake --fake-detector                              # no drone: simulated drone + person (still needs OSNet)
+python live_follow.py --search-mode pause --off-decisions --label "comparison search-mode pause"   # stop-and-look comparison run (11-28, not the default)
 python3 flight_log.py --root ~/follow_logs --copy-to /mnt/c/Users/mahed/Downloads   # backfill the flight log, copy it where Windows sees it
 ```
 
@@ -109,7 +110,8 @@ are not sent, so the picture keeps showing what the flight did; the spin search 
 `drone_yaw_deg`, not from replay's own yaw (no yaw telemetry → ends on the `SEARCH_S` timeout); detection runs on
 every frame one at a time (live: background thread, newest frame), so `STALE_S` never fires and track IDs / re-ID
 timing can differ; frames are the re-encoded mp4; only lock / N / mode are replayed from the operator, not look/go
-or sticks. Flights before 11-22 have no `boxes.jsonl` and need `--lock-id` or `--window`.
+or sticks; with `--search-mode pause` replay makes the same pause decisions but sees the flight's frames and yaw (a
+flight flown without the pause kept spinning, so replay's "still" looks are spinning frames). Flights before 11-22 have no `boxes.jsonl` and need `--lock-id` or `--window`.
 
 Keys (window focused): T take off · L land · SPACE hover + manual · Q quit (lands first) ·
 W/S forward/back · A/D left/right · R/F up/down · Z/C turn · G/B camera up/down · 1/2/3 speed ·
@@ -133,6 +135,17 @@ V look at the shared spot (keeps watching a shared target) · X go to it.
 - **Margin (Michael 2026-11-27):** a match is accepted only if it also beats the runner-up by 0.05
   (`lockon.MARGIN`, read from `results/followme_reid_margin_choice.json`). See the 11-27 change log entry. Measured at
   cutoff 0.70; flown at 0.79 since 11-28 without re-measurement (the record's `known_gap`).
+- **Spin search, no 2 s wait (Michael 2026-11-28 16:35 PST, "let's also drop the 2-second wait for spins"):** while
+  the drone spins, a refused track is looked at again every 0.3 s (`RECHECK_S`) for as long as it is in view, instead
+  of 3 quick looks then a 2 s wait (`RETRY_S`, still used while following / hovering). Decision `retry_during_search`
+  = false in `flight_decisions.json`. A look counts when it is requested (11-28 race fix), so the 3 quick looks are 3
+  different frames at least 0.3 s apart.
+- **Stop-and-look (opt-in comparison mode, `--search-mode pause`, 11-28):** a new usable person mid-spin stops the spin
+  (yaw 0, nothing else moves), the gimbal tilts to centre them vertically as in FOLLOW, and after 0.5 s
+  (`SEARCH_SETTLE_S`) lock-on takes 3 fresh still looks; it re-locks (FOLLOW), or the spin resumes when they are refused,
+  leave view or 2.0 s (`SEARCH_PAUSE_S`) pass. One pause per track ID per search; the gimbal stays where the pause left
+  it. Shown as `SEARCH (paused: checking id N, 1.2/2.0 s)`. Not the default: it needs `--off-decisions` and a `--label`
+  naming it (decision `search_mode` = spin). Both constants chosen 11-28, not measured.
 - **Vehicles:** OSNet only knows people, so a lost vehicle is not re-acquired automatically; click it again.
   A vehicle re-ID model is a planned add-on. Follow distance is tuned for people.
 
@@ -179,7 +192,7 @@ folder stops with an error), so Windows can open them from Downloads. Edit typed
 - Times are measured from `t_s`, not frames / an assumed 30 fps. FOLLOW time = time in FOLLOW mode (and, in brackets,
   on target); re-locks = re-ID re-locks (`reacquired_reid` onsets); clicks / N use `replay.recorded_locks`' rule.
 - spin searches = spin searches started: transitions into a `state` starting `SEARCH (spinning` (a run that starts
-  mid-spin does not count it). boxes.jsonl = yes / no (every box per frame, logged since 0af1cfb). path = the run
+  mid-spin does not count it; since 11-28 a stop-and-look `SEARCH (paused ...` in between does not start a new one). boxes.jsonl = yes / no (every box per frame, logged since 0af1cfb). path = the run
   folder's full path (csv only).
 - Fake-drone runs (`drone_nickname` "fake") are left out (`--include-fake` lists them).
 - Notes (optional): a `notes.txt` in the run folder (column `notes.txt`), or type into the `notes` column of
@@ -491,6 +504,27 @@ the reason (no detector.csv, fake, no bench row, settings differ).
 
 ## Change log
 
+- **2026-11-28 (Michael, 16:29 / 16:35 / 16:39 PST): spin search after the 11-28 flight diagnosis.** That flight's
+  logs: on every spinning pass he was detected and tracked (~1.4-1.85 s in view per pass at ~43 deg/s) but OSNet scored
+  him 0.57-0.71, below 0.79; still views after the spin scored 0.80-0.84 and every re-lock came in the post-spin hover.
+  - **Race fix (default).** The detector thread asked lock-on for the next cycle's crops before the main loop had
+    applied the previous vector, so pairs ~50 ms apart on nearly the same image both counted toward the 3 quick checks
+    (detector.csv cycles 2986/2987, 4196/4197). `lockon.wants_embedding` now records the look (count + time, pending)
+    when it asks; `update` applies the vector once without recounting. `TargetLock` has a lock (`RLock`) because both
+    threads now write `checked`; follow.csv's `best_sim` reads it via `best_checked_sim()`.
+  - **No RETRY_S wait while spinning (default, decided).** "let's also drop the 2-second wait for spins": FollowLogic
+    sets `lock.retry_wait = False` in the spinning (and paused) state, so a refused track is rechecked every
+    `RECHECK_S` 0.3 s while in view; following / hovering / MANUAL keep `RETRY_S` 2.0 (unchanged). New decision
+    `retry_during_search` = false (`live_follow.RETRY_DURING_SEARCH`), checked at startup.
+  - **Stop-and-look (opt-in, `--search-mode pause`).** See Lock-on behavior. New decision `search_mode` = spin, so
+    pause is a deviation that also needs a `--label` naming it (`live_follow.search_mode_problem`, like the comparison
+    trackers); replay shares the flag. `SEARCH_PAUSE_S` 2.0, `SEARCH_SETTLE_S` 0.5 (chosen 11-28, not measured).
+    `SEARCH_S` now counts spinning time only (the deadline moves out by the time spent paused). turned_deg keeps
+    counting real telemetry rotation, also while paused. While paused the gimbal tilts to centre the candidate
+    (replay.Controller's gimbal_delta through FOLLOW's gimbal path; left where it is when the pause ends).
+    `flight_log.spin_searches` treats `SEARCH (paused` as inside the same search. New `replay.OFFLINE_DEVIATIONS` line.
+  - Not changed: match_sim 0.79, margin 0.05, RETRY_S outside the spin, the controller / distance code. Tests: 22 new
+    (5 in `test_lockon.py`, 16 in `test_live_follow.py`, 1 in `test_flight_log.py`): 316 in all.
 - **2026-11-28 (Michael, 16:06 PST): progression video.** New `progression.py` (see Progression video (Nov 28)):
   the same flight through stages 1-6 (+ optional 2b), each stage a `replay.py` run with flags and a label naming its
   deviations, all stages checked before anything runs, clip window chosen by `--start` / `--duration` (or the

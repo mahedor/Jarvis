@@ -46,6 +46,7 @@ SCHEMA = 4                      # bump when a column's meaning changes: invalida
 CACHE = ".flight_log_cache.json"
 CSV_NAME, MD_NAME = "flight_log.csv", "flight_log.md"
 SPIN_PREFIX = "SEARCH (spinning"                  # follow.csv state while the spin search runs
+PAUSE_PREFIX = "SEARCH (paused"                    # 11-28 stop-and-look: part of the same spin search, not a new one
 AIRBORNE = {"takingoff", "hovering", "flying", "landing"}       # ANAFI flying_state values with the drone in the air
 TRACKER_NAMES = {"botsort.yaml": "BoT-SORT", "bytetrack.yaml": "ByteTrack",   # Ultralytics' built-in tracker files
                  "botsort_tuned.yaml": "BoT-SORT tuned",                      # followme/, Michael 11-27
@@ -127,8 +128,11 @@ def _onsets(flags):
 
 
 def spin_searches(states):
-    """Spin searches started: transitions into a state starting "SEARCH (spinning" (the 11-22 table's rule, 0af1cfb)."""
-    return sum(1 for a, b in zip(states, states[1:]) if b.startswith(SPIN_PREFIX) and not a.startswith(SPIN_PREFIX))
+    """Spin searches started: transitions into a state starting "SEARCH (spinning" (the 11-22 table's rule, 0af1cfb).
+    11-28: a stop-and-look pause ("SEARCH (paused ...") sits inside a spin search, so spinning -> paused -> spinning
+    is still one search (runs without pauses count exactly as before)."""
+    return sum(1 for a, b in zip(states, states[1:])
+               if b.startswith(SPIN_PREFIX) and not a.startswith((SPIN_PREFIX, PAUSE_PREFIX)))
 
 
 def start_time(folder_name):

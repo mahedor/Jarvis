@@ -535,3 +535,11 @@ def test_committed_annotations_cite_their_source():
     # the one serial-proven correction (Michael 11-27): drone B's serial and firmware in a folder named droneA
     fix = runs["20261122_153153_droneA"]["drone"]
     assert fix["value"] == "droneB" and "PI040416BA8J102372" in fix["reason"] and "1.8.2" in fix["reason"]
+
+
+def test_stop_and_look_pause_is_inside_one_spin_search():
+    states = ["FOLLOWING", "SEARCHING (hover)", "SEARCH (spinning 0/720 deg)", "SEARCH (paused: checking id 7, 0.0/2.0 s)",
+              "SEARCH (paused: checking id 7, 1.2/2.0 s)", "SEARCH (spinning 95/720 deg; id 7 refused after 1.3 s)",
+              "SEARCH (spinning 120/720 deg)", "SEARCH (paused: checking id 9, 0.4/2.0 s)", "FOLLOWING",
+              "SEARCH (spinning 0/720 deg)"]
+    assert fl.spin_searches(states) == 2

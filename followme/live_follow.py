@@ -246,7 +246,26 @@ SEARCH_YAW = 50.0   # % of max yaw while searching. Michael 2026-11-14: "yaw pre
                     # --max-speed (that cap is for following, which moves the drone; this only spins it)
 SEARCH_DEG = 360.0  # one full turn per direction, measured from drone_yaw_deg telemetry
 SEARCH_BOTH = True  # Michael 2026-11-14: spin one way (toward the side last seen), then the other way, then hover
-SEARCH_S = 40.0     # safety timeout for the whole search if telemetry is missing or turns are slow; then hover
+SEARCH_S = 40.0     # safety timeout for the whole search if telemetry is missing or turns are slow; then hover.
+                    # Counts SPINNING time only (11-28): the deadline moves out by the time spent in stop-and-look pauses
+# No RETRY_S wait while spinning (Michael 2026-11-28 16:35 PST: "let's also drop the 2-second wait for spins"): during
+# the spin search a refused track is looked at again every lockon.RECHECK_S (0.3 s) for as long as it is in view, not
+# every RETRY_S (2.0 s); following / hovering keep RETRY_S. In flight_decisions.json as retry_during_search = false.
+RETRY_DURING_SEARCH = False
+# Stop-and-look (Michael approved 2026-11-28 16:29 PST, after the 11-28 flight: OSNet scored him 0.57-0.71 on every
+# spinning pass, below match_sim 0.79, and 0.80-0.84 from still views; every re-lock came in the post-spin hover).
+# NOT the default (Michael 16:35 PST): an opt-in comparison mode, --search-mode pause, a decisions deviation that needs
+# --off-decisions and a --label naming it (search_mode_problem). The default is the plain two-way spin.
+SEARCH_MODES = ("spin", "pause")
+SEARCH_MODE = "spin"   # in flight_decisions.json as search_mode
+# --search-mode pause: when a usable candidate (lockon.search_candidates: a clean person box, not already refused) comes into view while
+# spinning, stop (yaw 0, nothing else changes), wait SEARCH_SETTLE_S, let lock-on take CHECKS_PER_TRACK fresh looks,
+# and resume the spin when it re-locks (-> FOLLOW), refuses, the track leaves view, or SEARCH_PAUSE_S runs out.
+# One pause per track id per search. Both values chosen 11-28, not measured:
+SEARCH_PAUSE_S = 2.0   # chosen 11-28, not measured: settle 0.5 + 3 looks >= RECHECK_S 0.3 apart (~1.1 s) + detector
+                       # and result latency, with margin; short enough that a refused stranger costs little
+SEARCH_SETTLE_S = 0.5  # chosen 11-28, not measured: no look until this long after the stop command, so the looks are
+                       # of a still (decelerated) view, not the spinning one that scored low
 
 
 class FollowLogic:
@@ -257,14 +276,24 @@ class FollowLogic:
     Lost for < lost_s: hover (the tracker often gets them back under the same ID). Then spin IN PLACE toward the side
     they were last seen, quickly, for one full 360 (or search_s at most), re-ID checking everyone who comes into view
     (Michael 2026-11-14). Then hover until picked again. Only yaw changes while searching: no roll/pitch/gaz.
+    While spinning (and paused), lock-on looks at refused tracks every RECHECK_S, without the RETRY_S wait
+    (retry_during_search False, Michael 11-28). Stop-and-look (--search-mode pause, opt-in; search_pause_s > 0): a
+    usable candidate appearing mid-spin stops the spin (yaw 0) for up to search_pause_s so lock-on looks at it from a
+    still view; see SEARCH_PAUSE_S. turned_deg keeps counting real (telemetry) rotation, also while paused; search_s
+    counts spinning time only.
     """
     def __init__(self, person_ids, max_speed, lost_s=LOST_S, stale_s=STALE_S, search_s=SEARCH_S,
                  search_yaw=SEARCH_YAW, match_sim=lockon.MATCH_SIM, search_deg=SEARCH_DEG, search_both=SEARCH_BOTH,
-                 auto_lock=False):
+                 auto_lock=False, search_pause_s=0.0, search_settle_s=SEARCH_SETTLE_S,
+                 retry_during_search=RETRY_DURING_SEARCH):
         self.ctrl = replay.Controller()
         self.person_ids, self.max_speed, self.lost_s, self.stale_s = person_ids, max_speed, lost_s, stale_s
         self.search_s, self.search_yaw, self.search_deg, self.search_both = search_s, search_yaw, search_deg, search_both
+        self.search_pause_s, self.search_settle_s = search_pause_s, search_settle_s   # pause_s 0 = no stop-and-look
+        self.retry_during_search = retry_during_search
+        self._in_spin = False
         self._yaw_prev, self.turned_deg = None, 0.0
+        self._new_search()
         self.lock = lockon.TargetLock(person_ids, match_sim=match_sim, auto_lock=auto_lock)
         self.last_seen = None
         self.event = ""
@@ -275,8 +304,16 @@ class FollowLogic:
     picked_by = property(lambda self: self.lock.picked_by)
     last_box = property(lambda self: self.lock.last_box)
 
+    def _new_search(self):
+        """Forget the stop-and-look bookkeeping of the current search (target found, FOLLOW resumed, reset)."""
+        self.pause = None              # dict(tid, t0) while stopped to look at a candidate
+        self.paused_ids = set()        # track ids already paused for in this search (one pause each)
+        self.paused_s = 0.0            # time spent in finished pauses this search (search_s excludes it)
+        self.pause_end = None          # (tid, why, seconds, end time) of the last pause, shown for 1 s
+
     def reset(self):
         self.ctrl = replay.Controller(); self.lock.reset(); self.last_seen = None; self.event = ""; self._fed_det_t = None
+        self._new_search()
 
     def pick(self, tid, tracks=None, now=None):
         """now: the clock the rest of the logic runs on (wall clock live; the recorded time in replay.py)."""
@@ -286,11 +323,14 @@ class FollowLogic:
         """FOLLOW switched on: fresh controller and search, but KEEP the target + re-ID gallery built so far
         (Michael 2026-11-20: lock-on should already know you before follow mode starts)."""
         self.ctrl = replay.Controller(); self._yaw_prev, self.turned_deg = None, 0.0
+        self._new_search()
         if self.lock.target_id is not None and self.lock.lost_since is None:
             self.last_seen = time.time() if now is None else now
 
     def observe(self, tracks, det_t, now, W, H, vecs=None):
         """MANUAL mode: run lock-on (choose the target, build the gallery, re-lock) but send no commands."""
+        self._in_spin = False
+        self.lock.retry_wait = True                    # not spinning: refused tracks wait RETRY_S as before
         if det_t is None or now - det_t > self.stale_s:
             return ""
         if det_t == self._fed_det_t:
@@ -305,7 +345,15 @@ class FollowLogic:
         return self.lock.wants_embedding(tracks, now, W, H)
 
     def step(self, tracks, det_t, now, W, H, tel, vecs=None):
-        """Returns (pcmd dict, info dict). Hover = all zeros. vecs = {track_id: re-ID vector} from the detector."""
+        """Returns (pcmd dict, info dict). Hover = all zeros. vecs = {track_id: re-ID vector} from the detector.
+        After deciding, tells lock-on whether the spin search is running (no RETRY_S wait then, unless
+        retry_during_search); the detector thread's next wants_embedding call uses it."""
+        self._in_spin = False
+        out = self._step(tracks, det_t, now, W, H, tel, vecs)
+        self.lock.retry_wait = self.retry_during_search or not self._in_spin
+        return out
+
+    def _step(self, tracks, det_t, now, W, H, tel, vecs=None):
         hover = dict(roll=0, pitch=0, yaw=0, gaz=0)
         if det_t is None or now - det_t > self.stale_s:
             return hover, dict(state="STALE -> HOVER", gimbal_delta=0.0, dist=None, method="stale", event="")
@@ -327,23 +375,74 @@ class FollowLogic:
                     self.turned_deg += abs((cur - self._yaw_prev + 180.0) % 360.0 - 180.0)
                 self._yaw_prev = cur
             total = self.search_deg * (2 if self.search_both else 1)
-            if gone <= self.lost_s + self.search_s and self.search_yaw > 0 and self.turned_deg < total:
+            if self.pause is not None:                     # stopped to look: hover until re-lock / refusal / gone / hold
+                info = self._pause_step(tracks, now, W, H, tel)
+                if info is not None:
+                    self._in_spin = True
+                    return hover, info
+            spun = gone - self.paused_s                    # search_s counts spinning time only
+            if spun <= self.lost_s + self.search_s and self.search_yaw > 0 and self.turned_deg < total:
+                self._in_spin = True
                 self.ctrl.step(None, W, H, tel)
+                cand = self._pause_candidate(tracks, W, H)
+                if cand is not None:                       # a usable candidate mid-spin: stop and look (11-28)
+                    self.pause = dict(tid=cand[4], t0=now)
+                    self.paused_ids.add(cand[4])
+                    self.lock.fresh_look(cand[4], now + self.search_settle_s)
+                    return hover, self._pause_info(cand, 0.0, W, H, tel)
                 first = self.lock.last_side(W)                 # first turn: toward where the target was last seen
                 direction = first if self.turned_deg < self.search_deg else -first   # second turn: the other way
                 yaw = direction * min(self.search_yaw, 100.0)
-                return dict(roll=0, pitch=0, yaw=yaw, gaz=0), dict(state=f"SEARCH (spinning {self.turned_deg:.0f}/{total:.0f} deg)",
+                state = f"SEARCH (spinning {self.turned_deg:.0f}/{total:.0f} deg)"
+                if self.pause_end is not None and now - self.pause_end[3] < 1.0:   # why the last pause ended
+                    state = state[:-1] + f"; id {self.pause_end[0]} {self.pause_end[1]} after {self.pause_end[2]:.1f} s)"
+                return dict(roll=0, pitch=0, yaw=yaw, gaz=0), dict(state=state,
                                                                    gimbal_delta=0.0, dist=None, method="searching",
                                                                    event=self.event)
             self.ctrl.step(None, W, H, tel)
             return hover, dict(state="LOST -> HOVER", gimbal_delta=0.0, dist=None, method="lost", event=self.event)
         self.last_seen = now
         self._yaw_prev, self.turned_deg = None, 0.0        # found: the next loss starts a fresh 360
+        self._new_search()
         c = self.ctrl.step(tgt[:4], W, H, tel)
         cap = lambda v: float(np.clip(v, -self.max_speed, self.max_speed))
         cmd = dict(roll=0, pitch=cap(c["pitch"]), yaw=cap(c["yaw"]), gaz=0)
         return cmd, dict(state="FOLLOWING", gimbal_delta=c["gimbal_delta"], dist=c["dist"], method=c["method"],
                          event=self.event)
+
+    # -- stop-and-look during the spin search (11-28) ---------------------
+    def _pause_candidate(self, tracks, W, H):
+        """The candidate worth stopping for: a clean person box lock-on would look at, not paused for yet in this
+        search, not already refused (its quick looks used up). Biggest box first. None -> keep spinning."""
+        if self.search_pause_s <= 0:
+            return None
+        c = [t for t in self.lock.search_candidates(tracks, W, H)
+             if t[4] not in self.paused_ids and not self.lock.refused(t[4])]
+        return max(c, key=lambda t: (t[2] - t[0]) * (t[3] - t[1])) if c else None
+
+    def _pause_info(self, cand, el, W, H, tel):
+        """Hover info for a pause on `cand`. Michael 11-28 16:39 PST: tilt the gimbal to centre the candidate
+        vertically, exactly as FOLLOW does (replay.Controller's gimbal_delta from the vertical offset; live_follow's
+        main loop sends it through the same FOLLOW gimbal path). Its yaw / pitch are not used: the sticks stay 0.
+        When the pause ends without a re-lock the gimbal is left where it is (the spin's ctrl.step(None) sends no
+        tilt), so the camera stays at the height people were last seen at; a re-lock continues from it in FOLLOW."""
+        c = self.ctrl.step(cand[:4], W, H, tel)
+        return dict(state=f"SEARCH (paused: checking id {cand[4]}, {el:.1f}/{self.search_pause_s:.1f} s)",
+                    gimbal_delta=c["gimbal_delta"], dist=None, method="searching", event=self.event)
+
+    def _pause_step(self, tracks, now, W, H, tel):
+        """While paused: the hover info, or None once the pause is over (the caller then spins on). A re-lock never
+        gets here: lock.update returned the target and step() went to FOLLOWING."""
+        tid, el = self.pause["tid"], now - self.pause["t0"]
+        cand = next((t for t in tracks if t[4] == tid and t[5] in self.person_ids), None)
+        why = ("left view" if cand is None else
+               "refused" if self.lock.refused(tid) else
+               "not matched in time" if el >= self.search_pause_s else None)
+        if why is None:
+            return self._pause_info(cand, el, W, H, tel)
+        self.paused_s += el
+        self.pause, self.pause_end = None, (tid, why, el, now)
+        return None
 
 
 HERE = Path(__file__).resolve().parent
@@ -541,6 +640,15 @@ def resolve_tracker(name, choice_path=TRACKER_CHOICE_FILE, summary_path=TUNING_S
     if str(name) == TRACKER:
         sys.exit(f"STOP: tracker settings file not found: {HERE / TRACKER}. It is committed in followme/; restore it.")
     return dict(path=str(name), label=str(name), settings=None)
+
+
+def search_mode_problem(args):
+    """Stop-and-look flies only as a labelled comparison run, like a comparison tracker (Michael 11-28 16:35 PST: fly
+    the no-wait default first, maybe the pause variant later). -> None if OK, else why not."""
+    if args.search_mode != SEARCH_MODE and not (args.off_decisions and args.label):
+        return (f"--search-mode {args.search_mode} is a comparison mode (not decided; the default is the plain two-way "
+                f"spin). Add --off-decisions --label \"comparison search-mode {args.search_mode}\".")
+    return None
 
 
 def comparison_problem(trk, label):
@@ -766,6 +874,10 @@ def add_flight_args(ap):
     ap.add_argument("--search-yaw", type=float, default=SEARCH_YAW, help="%% yaw while spinning in place to search")
     ap.add_argument("--search-deg", type=float, default=SEARCH_DEG, help="degrees per spin direction (360 = one full turn)")
     ap.add_argument("--search-one-way", action="store_true", help="only spin one way (default: one way, then the other)")
+    ap.add_argument("--search-mode", default=SEARCH_MODE, choices=SEARCH_MODES,
+                    help="spin (default, decided): plain two-way spin. pause: stop-and-look comparison mode (11-28, not "
+                         "decided): stop spinning for each new usable person and re-ID them from a still view; needs "
+                         "--off-decisions and a --label naming it, e.g. --label 'comparison search-mode pause'")
     ap.add_argument("--fake-detector", action="store_true", help="no model (tracks the fake video's ball)")
     ap.add_argument("--auto-lock", action="store_true",
                     help="lock onto the biggest person without a click (fake-drone tests only; default: click to lock)")
@@ -815,7 +927,9 @@ def follow_kwargs(args):
     """The FollowLogic settings both programs run with (also the readings the decisions check compares)."""
     return dict(max_speed=args.max_speed, lost_s=LOST_S, stale_s=STALE_S, search_s=args.search_s,
                 search_yaw=args.search_yaw, search_deg=args.search_deg, search_both=not args.search_one_way,
-                match_sim=args.match_sim, auto_lock=args.auto_lock)
+                match_sim=args.match_sim, auto_lock=args.auto_lock,
+                search_pause_s=SEARCH_PAUSE_S if args.search_mode == "pause" else 0.0,
+                retry_during_search=RETRY_DURING_SEARCH)
 
 
 def make_follow_logic(person_ids, args):
@@ -837,7 +951,9 @@ def running_settings(args, drone_profile_applied, cutoffs=(None, None), precisio
                 tracker=resolve_tracker(args.tracker)["label"], imgsz=args.imgsz, reid=args.reid, match_sim=fk["match_sim"],
                 reid_margin=lockon.MARGIN,           # no flag: FollowLogic's TargetLock always runs lockon.MARGIN
                 drone_profile_applied=drone_profile_applied, click_to_lock=not fk["auto_lock"],
-                search_deg=fk["search_deg"], search_both_ways=fk["search_both"], lost_s=fk["lost_s"])
+                search_deg=fk["search_deg"], search_both_ways=fk["search_both"], lost_s=fk["lost_s"],
+                search_mode="pause" if fk["search_pause_s"] > 0 else "spin",
+                retry_during_search=fk["retry_during_search"])
 
 
 def draw_follow(img, tracks, names, logic, cmd, info, mode, fps, tel, n, total=0):
@@ -859,6 +975,11 @@ def main():
     trk = resolve_tracker(args.tracker)
     if comparison_problem(trk, args.label):              # before connecting: nothing to close yet
         sys.exit(f"STOP: {comparison_problem(trk, args.label)}")
+    if search_mode_problem(args):
+        sys.exit(f"STOP: {search_mode_problem(args)}")
+    if args.search_mode == "pause":
+        print(f"SEARCH MODE: stop-and-look (comparison): pause up to {SEARCH_PAUSE_S:.1f} s per new person, "
+              f"first look {SEARCH_SETTLE_S:.1f} s after stopping")
     lookgo, point_mode, shared_px = lookhere.LookGo(), False, None
     share_target, last_share_t, last_rx_print = False, 0.0, 0.0
 
@@ -1102,7 +1223,7 @@ def main():
                            shared_lat=lookgo.target[0] if lookgo.target else None,
                            shared_lon=lookgo.target[1] if lookgo.target else None,
                            best_sim=(logic.lock.last_sim if info.get("event") == "reacquired_reid" else
-                                     max((c[2] for c in logic.lock.checked.values() if c[2] is not None), default=None)),
+                                     logic.lock.best_checked_sim()),
                            drone=args.name, **{k: round(v, 1) for k, v in tm.items()}, **tel,
                            **mapf.update(logic.last_box if mode == "FOLLOW" and info["state"] == "FOLLOWING" else None,
                                          W, H, tel))

@@ -226,3 +226,85 @@ def test_draw_does_not_mark_a_car_holding_the_target_id_as_target():
     assert green(replay.draw(img.copy(), [car], names, 43, c, 0, {}, 0, 0, "you"))   # old rule: drawn as TARGET
     assert not green(replay.draw(img.copy(), [car], names, 43, c, 0, {}, 0, 0, "you", target_track=None))
     assert green(replay.draw(img.copy(), [car], names, 43, c, 0, {}, 0, 0, "you", target_track=car))
+
+
+# ---- 11-28 race fix: a look counts when it is requested, not when its vector is applied ----
+
+def test_two_requests_before_the_result_is_applied_ask_once():
+    # 11-28 flight (detector.csv cycles 2986/2987, 4196/4197): the detector thread asked for the same track on two
+    # cycles ~50 ms apart because the main loop had not yet applied the first vector, spending two of the three quick
+    # checks on nearly the same image.
+    lock = lockon.TargetLock(P)
+    lock.pick(1)
+    t = build_gallery(lock)
+    tracks = [trk(7, x=300)]
+    assert lock.wants_embedding(tracks, t) == [7]                 # cycle N asks
+    assert lock.wants_embedding(tracks, t + 0.05) == []           # cycle N+1, result of N not applied yet: no 2nd ask
+    assert lock.checked[7][0] == 1 and 7 in lock.pending
+    lock.update(tracks, {7: B}, t + 0.06)                         # N's vector applied once ...
+    lock.update(tracks, {}, t + 0.07)
+    assert lock.checked[7][0] == 1 and 7 not in lock.pending      # ... and not counted a second time
+    assert lock.checked[7][2] is not None
+
+
+def test_quick_checks_are_distinct_looks_spaced_by_recheck_s():
+    lock = lockon.TargetLock(P)
+    lock.pick(1)
+    t0 = build_gallery(lock)
+    tracks, asks, results = [trk(7, x=300)], [], []
+    for k in range(40):                                           # detector every 50 ms, result applied one cycle late
+        t = t0 + 0.05 * k
+        for tid, v in results:
+            lock.update(tracks, {tid: v}, t)
+        results = [(i, B) for i in lock.wants_embedding(tracks, t)]
+        asks += [t] * len(results)
+    asks = [a for a in asks if a < t0 + lockon.RETRY_S]
+    assert len(asks) == lockon.CHECKS_PER_TRACK
+    assert all(b - a >= lockon.RECHECK_S - 1e-9 for a, b in zip(asks, asks[1:]))
+    assert lock.refused(7)
+
+
+def test_unrequested_vector_still_counts_as_a_look():
+    lock = lockon.TargetLock(P)
+    lock.pick(1)
+    t = build_gallery(lock)
+    lock.update([trk(7, x=300)], {7: B}, t)                       # direct callers (tests, old flows) keep working
+    assert lock.checked[7][0] == 1 and not lock.pending
+
+
+def test_fresh_look_waits_then_gives_new_quick_checks():
+    lock = lockon.TargetLock(P)
+    lock.pick(1)
+    t = build_gallery(lock)
+    tracks = [trk(7, x=300)]
+    for _ in range(lockon.CHECKS_PER_TRACK):                      # spinning looks, all refused
+        lock.update(tracks, {i: B for i in lock.wants_embedding(tracks, t)}, t)
+        t += lockon.RECHECK_S + 0.01
+    assert lock.refused(7)
+    lock.fresh_look(7, not_before=t + 0.5)
+    assert not lock.refused(7)
+    assert lock.wants_embedding(tracks, t + 0.4) == []            # still settling
+    assert lock.wants_embedding(tracks, t + 0.5) == [7]
+    assert lock.search_candidates(tracks) == [tracks[0]]
+    assert lock.search_candidates([trk(1, x=300)]) == []          # target in view: nothing to search for
+
+
+# ---- 11-28 (Michael 16:35 PST): no RETRY_S wait while the spin search runs ----
+
+def test_no_retry_wait_rechecks_a_refused_track_every_recheck_s():
+    lock = lockon.TargetLock(P)
+    lock.pick(1)
+    t = build_gallery(lock)
+    tracks = [trk(7, x=300)]
+    for _ in range(lockon.CHECKS_PER_TRACK):
+        lock.update(tracks, {i: B for i in lock.wants_embedding(tracks, t)}, t)
+        t += lockon.RECHECK_S + 0.01
+    assert lock.refused(7) and lock.wants_embedding(tracks, t) == []          # default: waits RETRY_S
+    lock.retry_wait = False                                                    # spinning (FollowLogic sets it)
+    assert lock.wants_embedding(tracks, t) == [7]
+    assert lock.wants_embedding(tracks, t + lockon.RECHECK_S - 0.01) == []    # RECHECK_S spacing kept
+    lock.update(tracks, {7: B}, t + 0.05)
+    assert lock.wants_embedding(tracks, t + lockon.RECHECK_S) == [7]
+    assert lock.refused(7)                                                     # extra looks never un-refuse it
+    lock.retry_wait = True
+    assert lock.wants_embedding(tracks, t + 2 * lockon.RECHECK_S) == []       # back to RETRY_S
