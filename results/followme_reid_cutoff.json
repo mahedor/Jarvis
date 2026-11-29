@@ -6,8 +6,8 @@
  "decided_at": "2026-11-29 13:09 PST",
  "decision": "Michael, in his words, 2026-11-29 13:09 PST: \"Let's change the threshold down to 0.7 and let's spin slower.\" Just before, he asked: \"So you're telling me things would have gotten caught with the 0.7 threshold?\" Flights (and therefore replay) run 0.70 from 2026-11-29. The slower spin is a separate decision (flight_decisions.json search_yaw / search_s).",
  "how_chosen": "Judgment from the 2026-11-28 flight logs, not an argmax. Flight 20261128_161128_droneA (follow.csv best_sim; from flight follow.csv, not committed; evidence.flight_1128, no evidence file): every spinning pass of him scored below 0.79; the best look per spin search was 0.687 (frames 3103-3600), 0.714 (frames 4360-4863, one track, 168.26 s) and 0.710 (frames 5912-6412, 4-6 tracks, ~212.5 s). At 0.70 two of the three spin searches would have had a passing look (by a hair; the margin was not checked); at 0.79 none. Cost (benchmark, results/followme_reid_bench_v3.json): bench_stranger_pass 0.0809 at 0.70 vs 0.0097 at 0.79 (a single stranger look passes 8.1% vs 0.97%); bench_target_pass 0.8704 vs 0.6213 (returning-target looks 87% vs 62%).",
- "in_talk": false,
- "talk_note": "Not presented in the talk: the 0.70 vs 0.79 story stays out (Michael 2026-11-28 13:11 PST: \"I won't even talk about this\"; the 2026-11-29 return to 0.70 does not change that).",
+ "in_talk": true,
+ "talk_note": "In the talk since Michael 2026-11-29 14:45 PST: \"we can say that 0.79 was technically the best cutoff, but in practice, 0.7 actually proved to be a little better. And you can draw two lines for both of those cutoffs, and you can have both of the stats, and then I can just talk about it\" (reverses 2026-11-28 13:11 PST \"I won't even talk about this\"). Deck: both cutoffs on the ROC slide plus the 11-28 spin example.",
  "previous_decisions": [
   {
    "match_sim": 0.79,

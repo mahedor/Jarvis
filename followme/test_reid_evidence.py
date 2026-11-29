@@ -228,7 +228,7 @@ def test_what_runs_is_the_recorded_choice():
     assert REC["decided_by"] == "Michael" and REC["date"] == "2026-11-29"
     assert REC["decided_at"] == "2026-11-29 13:09 PST"
     assert "Let's change the threshold down to 0.7 and let's spin slower." in REC["decision"]
-    assert REC["in_talk"] is False and "stays out" in REC["talk_note"]
+    assert REC["in_talk"] is True and "Michael 2026-11-29 14:45 PST" in REC["talk_note"]   # in the talk since 11-29 14:45
     dec = lf.load_decisions()["match_sim"]
     assert dec["value"] == REC["match_sim"] and dec["date"] == REC["date"]
     assert "Let's change the threshold down to 0.7 and let's spin slower." in dec["source"]
