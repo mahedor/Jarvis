@@ -1,14 +1,24 @@
 {
- "_about": "Decision record, written by hand (NOT a program output): first on 2026-11-26 for the 0.70 decision, updated 2026-11-28 for the 0.79 decision (the 0.70 decision is kept under previous_decisions). match_sim is the re-ID similarity a returning person must reach before lock-on re-locks onto them. Both values were chosen by Michael by judgment; no program computes either as an argmax. 0.79 is the benchmark's stranger_p99 (0.789) to two decimals; 0.70 is none of the benchmark's own operating points. lockon.py reads match_sim from this file and stops if it is missing. Every number below that has an evidence file is checked against it (program outputs, committed byte-exact) by followme/test_reid_evidence.py; evidence.replay_nov27_code has NO evidence file (numbers from chat) and the test only checks that it says so.",
- "match_sim": 0.79,
+ "_about": "Decision record, written by hand (NOT a program output): first on 2026-11-26 for the 0.70 decision of 11-21, updated 2026-11-28 for the 0.79 decision, updated 2026-11-29 for the return to 0.70 (both earlier decisions are kept under previous_decisions, newest first). match_sim is the re-ID similarity a returning person must reach before lock-on re-locks onto them. Every value was chosen by Michael by judgment; no program computes any of them as an argmax. 0.79 is the benchmark's stranger_p99 (0.789) to two decimals; 0.70 is none of the benchmark's own operating points. lockon.py reads match_sim from this file and stops if it is missing. Every number below that has an evidence file is checked against it (program outputs, committed byte-exact) by followme/test_reid_evidence.py; evidence.replay_nov27_code and evidence.flight_1128 have NO evidence file (numbers from chat / from a flight log that is not committed) and the test only checks that they say so and are self-consistent.",
+ "match_sim": 0.7,
  "decided_by": "Michael",
- "date": "2026-11-28",
- "decided_at": "2026-11-28 13:14 PST",
- "decision": "Michael, in his words, 2026-11-28 13:14 PST: \"if we're not talking about 0.7 versus 0.79, then let's just run 0.79.\" Earlier, 13:11 PST: \"Let's just run 0.79 and I won't even talk about this... 5 seconds isn't that much\". Flights (and therefore replay) run 0.79 from 2026-11-28.",
- "how_chosen": "Judgment, not an argmax. Benchmark: 0.79 is stranger_p99 (0.789) to two decimals, the cutoff 99% of single stranger looks stay under: bench_stranger_pass 0.0097 at 0.79 vs 0.0809 at 0.70; the cost is fewer returning-target looks passing, bench_target_pass 0.6213 vs 0.8704. Replay with the 11-27 code (evidence.replay_nov27_code, from chat, no evidence file): 0.79 followed him for 141 fewer of the flight's 8670 frames than 0.70 and re-locked once fewer; the only difference is 134.4-139.25 s, where 0.70 re-locked at 0.755 (his '5 seconds isn't that much'). The replay_before_fix row at 0.79 (lost for the last ~2.5 min) ran lockon.py of 11-21, before commit 0f86828 (refused tracks rechecked every 2 s); it is not what flies and is kept as measured.",
+ "date": "2026-11-29",
+ "decided_at": "2026-11-29 13:09 PST",
+ "decision": "Michael, in his words, 2026-11-29 13:09 PST: \"Let's change the threshold down to 0.7 and let's spin slower.\" Just before, he asked: \"So you're telling me things would have gotten caught with the 0.7 threshold?\" Flights (and therefore replay) run 0.70 from 2026-11-29. The slower spin is a separate decision (flight_decisions.json search_yaw / search_s).",
+ "how_chosen": "Judgment from the 2026-11-28 flight logs, not an argmax. Flight 20261128_161128_droneA (follow.csv best_sim; from flight follow.csv, not committed; evidence.flight_1128, no evidence file): every spinning pass of him scored below 0.79; the best look per spin search was 0.687 (frames 3103-3600), 0.714 (frames 4360-4863, one track, 168.26 s) and 0.710 (frames 5912-6412, 4-6 tracks, ~212.5 s). At 0.70 two of the three spin searches would have had a passing look (by a hair; the margin was not checked); at 0.79 none. Cost (benchmark, results/followme_reid_bench_v3.json): bench_stranger_pass 0.0809 at 0.70 vs 0.0097 at 0.79 (a single stranger look passes 8.1% vs 0.97%); bench_target_pass 0.8704 vs 0.6213 (returning-target looks 87% vs 62%).",
  "in_talk": false,
- "talk_note": "Michael 2026-11-28 13:11 PST: \"I won't even talk about this\" (0.70 vs 0.79 is not presented in the talk).",
+ "talk_note": "Not presented in the talk: the 0.70 vs 0.79 story stays out (Michael 2026-11-28 13:11 PST: \"I won't even talk about this\"; the 2026-11-29 return to 0.70 does not change that).",
  "previous_decisions": [
+  {
+   "match_sim": 0.79,
+   "decided_by": "Michael",
+   "date": "2026-11-28",
+   "decided_at": "2026-11-28 13:14 PST",
+   "flown": "From the 2026-11-28 13:14 PST decision until the 2026-11-29 13:09 PST decision; the flights in between were on 2026-11-28 (among them 20261128_161128_droneA, the flight evidence.flight_1128 comes from).",
+   "decision": "Michael, in his words, 2026-11-28 13:14 PST: \"if we're not talking about 0.7 versus 0.79, then let's just run 0.79.\" Earlier, 13:11 PST: \"Let's just run 0.79 and I won't even talk about this... 5 seconds isn't that much\". Flights (and therefore replay) run 0.79 from 2026-11-28.",
+   "how_chosen": "Judgment, not an argmax. Benchmark: 0.79 is stranger_p99 (0.789) to two decimals, the cutoff 99% of single stranger looks stay under: bench_stranger_pass 0.0097 at 0.79 vs 0.0809 at 0.70; the cost is fewer returning-target looks passing, bench_target_pass 0.6213 vs 0.8704. Replay with the 11-27 code (evidence.replay_nov27_code, from chat, no evidence file): 0.79 followed him for 141 fewer of the flight's 8670 frames than 0.70 and re-locked once fewer; the only difference is 134.4-139.25 s, where 0.70 re-locked at 0.755 (his '5 seconds isn't that much'). The replay_before_fix row at 0.79 (lost for the last ~2.5 min) ran lockon.py of 11-21, before commit 0f86828 (refused tracks rechecked every 2 s); it is not what flies and is kept as measured.",
+   "talk_note": "Michael 2026-11-28 13:11 PST: \"I won't even talk about this\" (0.70 vs 0.79 is not presented in the talk)."
+  },
   {
    "match_sim": 0.7,
    "decided_by": "Michael",
@@ -43,6 +53,20 @@
     "0.79": {"following_frames": 3781, "relocks": 11, "lost_or_searching_frames": 2440}
    },
    "difference": "The only difference: 134.4-139.25 s, where 0.70 re-locked at 0.755 and 0.79 did not."
+  },
+  "flight_1128": {
+   "file": null,
+   "from": "from flight follow.csv (20261128_161128_droneA, best_sim column), not committed; numbers from chat 2026-11-29 before 13:09 PST; no evidence file committed",
+   "what": "The 2026-11-28 flight (drone A, match_sim 0.79, margin 0.05, two-way spin at SEARCH_YAW 50%). follow.csv best_sim = the best re-ID score lock-on had so far for a track; per spin search, the best look at Michael. Not checked against any file: the flight log is not committed (flight logs stay in ~/follow_logs, 300+ MB each).",
+   "flown_at_match_sim": 0.79,
+   "spin_searches": [
+    {"frames": "3103-3600", "best_look": 0.687},
+    {"frames": "4360-4863", "best_look": 0.714, "tracks": "one track", "t_s": "168.26 s"},
+    {"frames": "5912-6412", "best_look": 0.71, "tracks": "4-6 tracks", "t_s": "~212.5 s"}
+   ],
+   "passing_spin_searches": {"0.7": 2, "0.79": 0},
+   "margin_checked": false,
+   "note": "Every spinning pass scored below 0.79. At 0.70 two of the three would have had a passing look, by a hair; whether the best look also beat the runner-up by the margin 0.05 was not checked."
   }
  },
  "benchmark_operating_points": {

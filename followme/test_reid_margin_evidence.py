@@ -8,10 +8,11 @@ byte-exact from Drive jarvis_det (a missing or changed file FAILS here, no skip)
     config x dataset x split, plus the supplementary margin x cutoff rows.
   * results/followme_lockon_settings_sweep_summary.json: the same run's summary (split, reproduction of
     reid_bench_v3's scores, one-at-a-time tables, the script's own pick).
-Known gap (2026-11-28): the sweep ran at match_sim 0.70; lockon.MATCH_SIM is 0.79 since Michael's 2026-11-28 decision,
-and the margin is flown at 0.79 without re-measurement (the sweep has no 0.79 rows). The record states this under
-known_gap; test_known_gap_measured_at_070_flown_at_079 holds it explicitly instead of the old "measured at the cutoff
-that flies" assertion, and fails once either side changes (re-measure, or a new cutoff) so the record gets updated.
+Known gap, closed (2026-11-28 to 2026-11-29): the sweep ran at match_sim 0.70; lockon.MATCH_SIM was 0.79 from Michael's
+2026-11-28 decision until his 2026-11-29 13:09 PST decision set it back to 0.70, so the margin was flown at 0.79
+without re-measurement for that time (the sweep has no 0.79 rows). From 11-29 the flown cutoff is the measured one
+again: test_dataset_description_is_the_summarys asserts that once more, and test_known_gap_is_closed_history holds the
+record's known_gap as closed history (it fails if the cutoff changes again, so the record gets updated).
 """
 import hashlib
 import json
@@ -82,7 +83,7 @@ def test_dataset_description_is_the_summarys():
     for k in ("what", "embedder", "match_sim", "split_rule", "halves", "n_sweep_trials", "caveats"):
         assert ev[k] == SUM[k], k
     assert ev["embedder"] == "osnet_x0_25" and lockon.OSNetEmbedder.name.startswith(ev["embedder"])
-    # NOT == lockon.MATCH_SIM any more: measured at 0.70, flown at 0.79 (test_known_gap_measured_at_070_flown_at_079)
+    assert ev["match_sim"] == lockon.MATCH_SIM                    # measured at the cutoff that flies (again from 11-29)
     assert "MOT17 train" in ev["what"] and "VisDrone-MOT val" in ev["what"]
     # the halves really are the stated rule: per dataset, sorted names, even index -> choose, odd -> check
     for ds in SUM["halves"]["choose"]:
@@ -110,30 +111,35 @@ def test_measured_at_what_lockon_runs():
     assert "1 / 3 / 10 s" in REC["metric"] and SUM["grid"]["gaps_s"] == [1.0, 3.0, 10.0]
 
 
-def test_known_gap_measured_at_070_flown_at_079():
-    """Explicit, documented gap (2026-11-28): the margin was measured at match_sim 0.70 and is flown at 0.79.
-
-    This replaces `ev["match_sim"] == lockon.MATCH_SIM`. It fails if lockon's cutoff changes again, or if the sweep
-    file is replaced by one measured at the flown cutoff: either way the record (and this test) must be revisited."""
+def test_known_gap_is_closed_history():
+    """The gap (margin measured at match_sim 0.70, flown at 0.79 from 2026-11-28 to 2026-11-29) is closed: since
+    Michael's 2026-11-29 13:09 PST decision the flown cutoff equals the measured one. The record keeps the gap as
+    history (not deleted). Fails if lockon's cutoff changes again or the sweep file is replaced."""
     gap, ev = REC["known_gap"], REC["evidence"]
     assert gap["measured_at_match_sim"] == ev["match_sim"] == SUM["match_sim"] == 0.7
-    assert gap["flown_at_match_sim"] == lockon.MATCH_SIM == 0.79 and gap["since"] == "2026-11-28"
-    assert gap["measured_at_match_sim"] != gap["flown_at_match_sim"]
+    assert lockon.MATCH_SIM == gap["measured_at_match_sim"]                         # flown == measured, from 11-29
+    assert gap["status"] == "closed" and (gap["since"], gap["until"]) == ("2026-11-28", "2026-11-29")
+    assert gap["flown_at_match_sim"] == 0.79 != lockon.MATCH_SIM                     # what the gap was, kept
+    assert "Closed 2026-11-29" in gap["closed"] and "Let's change the threshold down to 0.7" in gap["closed"]
+    assert "the flown cutoff equals the cutoff the margin was measured at" in gap["closed"]
     assert "WITHOUT re-measurement" in gap["note"] and "no rows at match_sim 0.79" in gap["note"]
     measured = sorted({r["match_sim"] for r in ROWS})
-    assert lockon.MATCH_SIM not in measured                                         # the gap is real
+    assert gap["flown_at_match_sim"] not in measured and lockon.MATCH_SIM in measured   # the gap was real; now none
     supp = sorted({r["match_sim"] for r in ROWS if "supplementary" in r})
     assert " / ".join(f"{m:.2f}" for m in supp) in gap["note"]                       # 0.60 / 0.65 / 0.70 / 0.75 / 0.80
-    assert "Known gap: measured at match_sim 0.70; flown at 0.79" in lf.load_decisions()["reid_margin"]["source"]
+    src = lf.load_decisions()["reid_margin"]["source"]
+    assert "Measured at match_sim 0.70, the cutoff flown again from 2026-11-29" in src and "is closed" in src
+    assert "closed 2026-11-29" in REC["_about"]
 
 
 def test_known_gap_nearest_measured_rows_are_the_sweeps():
-    """The context rows either side of 0.79 are the supplementary rows, ALL / split all, at the current settings."""
-    nm = REC["known_gap"]["nearest_measured"]
+    """The context rows either side of 0.79 (the cutoff of the closed gap) are the supplementary rows, ALL / split
+    all, at the current settings."""
+    nm, flown = REC["known_gap"]["nearest_measured"], REC["known_gap"]["flown_at_match_sim"]
     sup = {(r["match_sim"], r["margin"]): r for r in ROWS
            if r.get("supplementary") == "margin_x_cutoff_current" and r["dataset"] == "ALL" and r["split"] == "all"}
-    below = max(m for m, _ in sup if m < lockon.MATCH_SIM)
-    above = min(m for m, _ in sup if m > lockon.MATCH_SIM)
+    below = max(m for m, _ in sup if m < flown)
+    above = min(m for m, _ in sup if m > flown)
     assert (below, above) == (0.75, 0.8)
     assert set(nm) == {"what", "reading", f"match_sim {below:g}", f"match_sim {above:g}"}
     for ms in (below, above):

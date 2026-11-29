@@ -34,12 +34,13 @@ and no automatic "biggest person" (that is only available as auto_lock=True, use
 Vehicles (11-19): a clicked vehicle can be the target. OSNet only knows people, so a lost vehicle is not re-acquired
 automatically (click it again) until a vehicle re-ID model is added.
 
-MATCH_SIM is READ from results/followme_reid_cutoff.json (Michael's 11-28 choice, 0.79, the re-ID benchmark's
-stranger_p99 to two decimals; 0.70 from 11-14 until then, his 11-21 choice, kept in the record as history; benchmark
-and 10-29 replays committed in results/); test_reid_evidence.py checks it against them. Missing file -> stop. MARGIN
-is READ the same way from results/followme_reid_margin_choice.json (Michael's 11-27 choice among the four margins of
-the 11-27 lock-on settings sweep, committed in results/, measured at match_sim 0.70 and not re-measured at 0.79);
-test_reid_margin_evidence.py checks it.
+MATCH_SIM is READ from results/followme_reid_cutoff.json (Michael's 2026-11-29 choice, 0.70 again, from the 11-28
+flight's spinning-pass scores; history kept in the record: 0.70 from 11-14, his 11-21 choice, then 0.79 on 11-28, the
+re-ID benchmark's stranger_p99 to two decimals; benchmark and 10-29 replays committed in results/);
+test_reid_evidence.py checks it against them. Missing file -> stop. MARGIN is READ the same way from
+results/followme_reid_margin_choice.json (Michael's 11-27 choice among the four margins of the 11-27 lock-on settings
+sweep, committed in results/, measured at match_sim 0.70: the cutoff that flies again from 11-29; flown at 0.79 on
+11-28 without re-measurement, the record's closed known_gap); test_reid_margin_evidence.py checks it.
 Pure logic + a thin embedder wrapper; no drone I/O, so it is unit-tested.
 """
 import json
@@ -78,13 +79,14 @@ def load_margin(path=REID_MARGIN_FILE):
     return float(json.loads(p.read_text())["margin"])
 
 
-# Michael 2026-11-28 13:14 PST: run 0.79 ("if we're not talking about 0.7 versus 0.79, then let's just run 0.79").
-# Judgment: 0.79 = the re-ID benchmark's stranger_p99 (0.789) to two decimals (OSNet x0_25, ROC-AUC 0.965: 0.97% of
-# single stranger looks pass at 0.79 vs 8.1% at 0.70; returning-target looks 62% vs 87%). Replaying the 10-29 flight
-# with the 11-27 code, 0.79 lost him ~5 s more than 0.70 (one re-lock fewer, 0.755 at 134.4 s); that replay has no
-# evidence file (chat 11-27, see the record). History: 0.70 from 11-14, kept by Michael 11-21; the 11-21 replay at
-# 0.79 (he scored 0.779 and stayed lost ~2.5 min) predates the search fixes below. Under 0.70 with the search fixes
-# every re-lock was him (0.70-0.91), highest clean stranger 0.621. All in results/followme_reid_*.
+# Michael 2026-11-29 13:09 PST: back to 0.70 ("Let's change the threshold down to 0.7 and let's spin slower.").
+# Judgment from the 11-28 flight (20261128_161128_droneA, follow.csv best_sim; the log is not committed, so no evidence
+# file): every spinning pass of him scored below 0.79; best look per spin search 0.687 / 0.714 / 0.710, so at 0.70 two
+# of the three would have had a passing look (by a hair, margin not checked), at 0.79 none. Cost (re-ID benchmark,
+# OSNet x0_25, ROC-AUC 0.965): 8.1% of single stranger looks pass at 0.70 vs 0.97% at 0.79; returning-target looks 87%
+# vs 62%. History: 0.70 from 11-14, kept by Michael 11-21 (under 0.70 with the search fixes below every re-lock in the
+# 10-29 replay was him, 0.70-0.91, highest clean stranger 0.621); 0.79 on 11-28 ("let's just run 0.79", the
+# benchmark's stranger_p99 0.789 to two decimals). All in results/followme_reid_*.
 MATCH_SIM = load_match_sim()
 # Best match must beat the runner-up by MARGIN. Michael 11-27 23:21 PST: keep 0.05. Lock-on settings sweep (OSNet x0_25,
 # MOT17 train + VisDrone-MOT val, check half): margin 0.02 -> wrong re-locks with the target present 0.0667 (too high),

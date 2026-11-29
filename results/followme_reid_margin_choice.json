@@ -1,5 +1,5 @@
 {
- "_about": "Decision record, written on 2026-11-27, known_gap added 2026-11-28 (NOT a program output; the numbers were copied from the evidence by a script and are checked against it). margin is how much the best re-ID match must beat the runner-up by before lock-on re-locks onto it (lockon.MARGIN, used together with match_sim). Michael chose it by judgment among the four measured options; it is not the output of any argmax. lockon.py reads margin from this file and stops if it is missing. Every number below is checked against the evidence files (program outputs, committed byte-exact) by followme/test_reid_margin_evidence.py.",
+ "_about": "Decision record, written on 2026-11-27, known_gap added 2026-11-28 and closed 2026-11-29 (NOT a program output; the numbers were copied from the evidence by a script and are checked against it). margin is how much the best re-ID match must beat the runner-up by before lock-on re-locks onto it (lockon.MARGIN, used together with match_sim). Michael chose it by judgment among the four measured options; it is not the output of any argmax. lockon.py reads margin from this file and stops if it is missing. Every number below is checked against the evidence files (program outputs, committed byte-exact) by followme/test_reid_margin_evidence.py.",
  "margin": 0.05,
  "decided_by": "Michael",
  "date": "2026-11-27",
@@ -49,7 +49,10 @@
   "measured_at_match_sim": 0.7,
   "flown_at_match_sim": 0.79,
   "since": "2026-11-28",
-  "note": "The margin was measured (and chosen, 2026-11-27) at match_sim 0.70. Since Michael's 2026-11-28 13:14 PST decision lockon.MATCH_SIM is 0.79 (results/followme_reid_cutoff.json), and the margin 0.05 is flown at 0.79 WITHOUT re-measurement: the sweep has no rows at match_sim 0.79 (its supplementary margin x cutoff rows are at 0.60 / 0.65 / 0.70 / 0.75 / 0.80, pooled over both halves, split 'all', not the check half the decision used). Re-running the sweep at 0.79 is Michael's call.",
+  "until": "2026-11-29",
+  "status": "closed",
+  "closed": "Closed 2026-11-29: Michael's 2026-11-29 13:09 PST decision (\"Let's change the threshold down to 0.7 and let's spin slower.\") set lockon.MATCH_SIM back to 0.70 (results/followme_reid_cutoff.json), so from 2026-11-29 the flown cutoff equals the cutoff the margin was measured at. Kept as history, not deleted: from 2026-11-28 to 2026-11-29 the margin 0.05 was flown at 0.79 without re-measurement (the 2026-11-28 flights). The sweep was never re-run at 0.79.",
+  "note": "The margin was measured (and chosen, 2026-11-27) at match_sim 0.70. From Michael's 2026-11-28 13:14 PST decision until his 2026-11-29 13:09 PST decision lockon.MATCH_SIM was 0.79 (results/followme_reid_cutoff.json, previous_decisions), and the margin 0.05 was flown at 0.79 WITHOUT re-measurement: the sweep has no rows at match_sim 0.79 (its supplementary margin x cutoff rows are at 0.60 / 0.65 / 0.70 / 0.75 / 0.80, pooled over both halves, split 'all', not the check half the decision used).",
   "nearest_measured": {
    "what": "The sweep's supplementary rows (supplementary 'margin_x_cutoff_current': GALLERY_MAX 12, ADD_EVERY_S 1.0, max), dataset ALL, split all (choose + check pooled: n_present_multi 668, n_absent_multi 657), at the two measured cutoffs either side of 0.79. Context only, not the decision's metric (check half) and not 0.79.",
    "match_sim 0.75": {"0": {"right": 0.6617, "wrong_present": 0.0524, "none_present": 0.2859, "wrong_absent": 0.1826}, "0.02": {"right": 0.6362, "wrong_present": 0.0314, "none_present": 0.3323, "wrong_absent": 0.1355}, "0.05": {"right": 0.5928, "wrong_present": 0.012, "none_present": 0.3952, "wrong_absent": 0.07}, "0.1": {"right": 0.4865, "wrong_present": 0.003, "none_present": 0.5105, "wrong_absent": 0.0228}},

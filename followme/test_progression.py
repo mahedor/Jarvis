@@ -58,7 +58,7 @@ def test_the_values_each_stage_runs(int8_reads_like_the_export):
     assert all(got[i]["actual"]["tracker"] == "botsort.yaml" for i in ("1", "2", "2b", "3", "4", "5"))
     assert got["6"]["actual"]["tracker"] == "botsort_tuned.yaml" and got["6"]["deviations"] == []
     for g in got.values():                                     # lock-on is the same in every stage
-        assert (g["actual"]["reid"], g["actual"]["match_sim"], g["actual"]["reid_margin"]) == ("osnet", 0.79, 0.05)
+        assert (g["actual"]["reid"], g["actual"]["match_sim"], g["actual"]["reid_margin"]) == ("osnet", 0.7, 0.05)
 
 
 def test_stages_change_one_thing_at_a_time(int8_reads_like_the_export):
@@ -83,7 +83,7 @@ def test_labels_fit_on_the_frame():
 
 def test_a_stage_that_deviates_in_something_else_stops(int8_reads_like_the_export):
     dec = lf.load_decisions()
-    dec["match_sim"] = dict(dec["match_sim"], value=0.70)       # e.g. the decision changes after this file was written
+    dec["match_sim"] = dict(dec["match_sim"], value=0.79)       # e.g. the decision changes after this file was written
     with pytest.raises(SystemExit, match="stage 6 .* deviates .* in \\['match_sim'\\]"):
         pg.stage_check(pg.STAGES[-1], decisions=dec, need_files=False)
     bad = dict(DEFAULT[0], label="stock yolov8n.pt FP32, command line: person 0.25, vehicle 0.25, botsort.yaml")

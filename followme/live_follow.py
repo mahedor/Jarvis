@@ -253,7 +253,7 @@ SEARCH_S = 40.0     # safety timeout for the whole search if telemetry is missin
 # every RETRY_S (2.0 s); following / hovering keep RETRY_S. In flight_decisions.json as retry_during_search = false.
 RETRY_DURING_SEARCH = False
 # Stop-and-look (Michael approved 2026-11-28 16:29 PST, after the 11-28 flight: OSNet scored him 0.57-0.71 on every
-# spinning pass, below match_sim 0.79, and 0.80-0.84 from still views; every re-lock came in the post-spin hover).
+# spinning pass, below the then match_sim 0.79, and 0.80-0.84 from still views; every re-lock came in the post-spin hover).
 # NOT the default (Michael 16:35 PST): an opt-in comparison mode, --search-mode pause, a decisions deviation that needs
 # --off-decisions and a --label naming it (search_mode_problem). The default is the plain two-way spin.
 SEARCH_MODES = ("spin", "pause")
@@ -869,7 +869,7 @@ def add_flight_args(ap):
     ap.add_argument("--reid", default="osnet", choices=["osnet", "hist", "none"],
                     help="lock-on appearance model: osnet (default; stops if boxmot/OSNet can't load), hist = colour "
                          "histogram baseline (tests only), none = no re-ID (a lost target is never re-acquired)")
-    ap.add_argument("--match-sim", type=float, default=lockon.MATCH_SIM, help="re-ID similarity needed to re-lock (default: results/followme_reid_cutoff.json, 0.79, Michael 11-28; 0.70 until then)")
+    ap.add_argument("--match-sim", type=float, default=lockon.MATCH_SIM, help="re-ID similarity needed to re-lock (default: results/followme_reid_cutoff.json, 0.70, Michael 2026-11-29; 0.79 on 11-28, 0.70 before)")
     ap.add_argument("--search-s", type=float, default=SEARCH_S, help="max seconds spinning to find a lost target (0 = just hover)")
     ap.add_argument("--search-yaw", type=float, default=SEARCH_YAW, help="%% yaw while spinning in place to search")
     ap.add_argument("--search-deg", type=float, default=SEARCH_DEG, help="degrees per spin direction (360 = one full turn)")
