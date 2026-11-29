@@ -5,9 +5,19 @@ The live follow-me loop: drone video → YOLOv8n person/vehicle detector (INT8 O
 the drone over Olympe. Laptop = brain, drone = body. Moved here from the laptop's `Downloads`
 folder on 2026-11-19 so it lives with the rest of Jarvis.
 
-**Status: flown once (2026-11-15).** Follow, re-ID re-locks and the two-way spin search all ran on
-the real drone; map position logged numbers but is not yet checked against reality. Nothing in
-`demo/` imports this folder.
+**Status: flown on four days (real flights, not counting `--fake` runs).**
+- **2026-10-29:** the first real flights with `live_follow.py` (drone A, INT8 detector, stock BoT-SORT): detector +
+  tracker following, no re-ID yet (lock-on was built 11-10).
+- **2026-11-15:** the first lock-on flight: follow, OSNet re-ID re-locks and the two-way spin search all ran on the real
+  drone (`.pt` detector, re-lock 0.70).
+- **2026-11-22:** drone B's first flights and the first two-drone flight, both drones from one laptop (look here / go
+  there was not flown).
+- **2026-11-28:** the first flight with the full decided setup (INT8 at 0.23 / 0.29, `botsort_tuned.yaml`, re-lock
+  0.79, margin 0.05). The spin search turned past him without re-locking; the spin fix that followed (`0ee07ac`) has
+  not flown yet.
+
+Map position logged numbers but is not yet checked against reality. Every flight is listed in the flight log (below).
+Nothing in `demo/` imports this folder.
 
 ## Files
 

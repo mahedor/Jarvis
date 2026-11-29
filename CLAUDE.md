@@ -200,8 +200,11 @@ The live follow-me loop for a Parrot ANAFI 4K: YOLOv8n detector (INT8 OpenVINO) 
 compensation, settings tuned 11-27) → lock-on with OSNet re-ID (`lockon.py`) → Olympe commands. `lookhere.py` adds the two-drone "look here / go there"
 (share a clicked ground spot over a file or MQTT; built 2026-11-22, not yet flown). Runs in WSL from its own
 uv venv (`~/jarvis-follow`), not the repo `.venv`; see `followme/README.md`. **Nothing in `demo/`
-imports it.** Flown once (2026-11-15): follow, re-ID re-locks and the two-way spin search ran on the
-real drone; map position (`geo.py`) logged numbers but is unchecked against ground truth.
+imports it.** Real flights on four days: 2026-10-29 (first flights with `live_follow.py`, drone A, follow without
+re-ID, which was built 11-10), 2026-11-15 (first lock-on flight: follow, OSNet re-ID re-locks and the two-way spin search
+ran on the real drone), 2026-11-22 (drone B's first flights and the first two-drone flight; look here / go there not
+flown) and 2026-11-28 (first flight with the full decided setup; the spin search turned past him without re-locking, and
+the spin fix that followed has not flown). Map position (`geo.py`) logged numbers but is unchecked against ground truth.
 
 `followme/weights/` (detector + OSNet `.pt`) is gitignored. Flight logs (per-run video + `follow.csv`,
 300+ MB each) go to `~/follow_logs/` in the WSL home, outside the repo and OneDrive. `flight_log.py` (stdlib only) rewrites
