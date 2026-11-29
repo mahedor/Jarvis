@@ -31,7 +31,8 @@ the real drone; map position logged numbers but is not yet checked against reali
 | `flight_vs_bench.py` | Flight timings (`detector.csv`, follow.csv) vs the laptop bench JSON per tracker config, with a linear fit and predictions for every bench row. See Flight vs bench |
 | `flight_plan_1128.txt` | Print copy of the 11-28 comparison flight plan |
 | `blind_spot_check.py` | The dusk blind spot on flight `20261029_182029` (frames 3507-3879, every 6th) re-checked with today's flight detector: hits per model in gap_fps.py's region, per-frame JSON + a short clip. See Talk videos (Nov 28) |
-| `test_*.py` | 267 tests: logic on made-up inputs, full runs against the fake drone, the cutoffs recomputed from the sweeps' curves, `.pt` and INT8 (`test_cutoffs_evidence.py`), the re-lock cutoff checked against its evidence (`test_reid_evidence.py`), the re-lock margin checked against the lock-on settings sweep (`test_reid_margin_evidence.py`), replay running the flight program's settings (`test_replay.py`), the tuned tracker settings checked against their record and the sweep, and the detector precision read from the export (`test_live_follow.py`), the flight log + its annotations (`test_flight_log.py`), the tracker speed timer (`test_time_trackers.py`), the side-by-side videos on tiny synthetic clips (`test_side_by_side.py`), and the flight-vs-bench work: per-cycle timing, the comparison trackers and their construction, `flight_vs_bench.py` on synthetic flights, the flight plan's commands (`test_flight_vs_bench.py`), the blind-spot re-check: gap_fps.py's frames and region, the file-boundary mapping, the hit rule, stops (`test_blind_spot_check.py`) |
+| `progression.py` | The progression video (11-28): one flight replayed through each build stage (stock YOLOv8n -> VisDrone only -> flight model at 0.25 -> F1-max cutoffs -> INT8 -> tuned tracker), the same moment one stage after another, captioned with what each replay measured; `progression.json` holds the numbers. See Progression video (Nov 28) |
+| `test_*.py` | 294 tests: logic on made-up inputs, full runs against the fake drone, the cutoffs recomputed from the sweeps' curves, `.pt` and INT8 (`test_cutoffs_evidence.py`), the re-lock cutoff checked against its evidence (`test_reid_evidence.py`), the re-lock margin checked against the lock-on settings sweep (`test_reid_margin_evidence.py`), replay running the flight program's settings (`test_replay.py`), the tuned tracker settings checked against their record and the sweep, and the detector precision read from the export (`test_live_follow.py`), the flight log + its annotations (`test_flight_log.py`), the tracker speed timer (`test_time_trackers.py`), the side-by-side videos on tiny synthetic clips (`test_side_by_side.py`), and the flight-vs-bench work: per-cycle timing, the comparison trackers and their construction, `flight_vs_bench.py` on synthetic flights, the flight plan's commands (`test_flight_vs_bench.py`), the blind-spot re-check: gap_fps.py's frames and region, the file-boundary mapping, the hit rule, stops (`test_blind_spot_check.py`), the progression video's stages: each passes replay's check with exactly its declared deviations and a label naming them, one change per stage, a full run on a fake-drone flight (`test_progression.py`) |
 
 ## Folders
 
@@ -68,7 +69,7 @@ Check: `python -c "import lockon; e, n = lockon.make_embedder('osnet'); print(n)
 ```bash
 cd /mnt/c/Users/mahed/OneDrive/Documents/Jarvis/jarvis-lean/followme
 source ~/jarvis-follow/bin/activate
-python -m pytest -q test_live_follow.py test_lockon.py test_geo.py test_lookhere.py test_drone_settings.py test_cutoffs_evidence.py test_reid_evidence.py test_reid_margin_evidence.py test_replay.py test_flight_log.py test_time_trackers.py test_side_by_side.py test_flight_vs_bench.py test_blind_spot_check.py   # expect 267 passed
+python -m pytest -q test_live_follow.py test_lockon.py test_geo.py test_lookhere.py test_drone_settings.py test_cutoffs_evidence.py test_reid_evidence.py test_reid_margin_evidence.py test_replay.py test_flight_log.py test_time_trackers.py test_side_by_side.py test_flight_vs_bench.py test_blind_spot_check.py test_progression.py   # expect 294 passed
 python live_follow.py                                                     # laptop on the drone's Wi-Fi (INT8 + OSNet by default)
 python live_follow.py --fake --fake-detector                              # no drone: simulated drone + person (still needs OSNet)
 python3 flight_log.py --root ~/follow_logs --copy-to /mnt/c/Users/mahed/Downloads   # backfill the flight log, copy it where Windows sees it
@@ -320,6 +321,55 @@ Time on a CPU laptop (estimates, not measured on Michael's laptop): steps 6 and 
 replay prints its fps and ETA), step 8 ~3-6 min, step 9 ~1-3 min (most of it YOLO11l on 66 frames), steps 11-12 depend
 on the clip's length (stock yolov8n .pt is slower per frame than the INT8 export), step 13 a few minutes.
 
+## Progression video (Nov 28)
+
+One flight replayed through each stage of the build, one stage after another on the **same moment**, so the audience
+sees each improvement. `progression.py` has no settings of its own: every stage is `replay.py` with a few flags (so
+the same OSNet lock-on at the decided 0.79 / margin 0.05, search and click-to-lock in every stage), and stages 1-5
+are decisions deviations, run with `--off-decisions` and a `--label` naming every deviating value (stamped on each
+frame). Before any replay runs, every stage is checked with replay's own functions; a stage that would deviate in
+anything other than its declared settings stops (so a later decision change can't make the video show something else).
+
+| stage | detector | cutoffs | tracker | what it shows |
+|---|---|---|---|---|
+| 1 | `yolov8n.pt` (stock COCO) | 0.25 / 0.25 (command line) | stock `botsort.yaml` | where it started |
+| 2 | `weights/vd_gray_s42.pt` (VisDrone only, the forgetting ablation's baseline) | 0.25 / 0.25 | `botsort.yaml` | close-range people missed |
+| 2b (optional) | `weights/vd_coco_m_s42.pt` (VisDrone + 6.5k COCO) | 0.25 / 0.25 | `botsort.yaml` | COCO mixed back in |
+| 3 | `weights/vd_mav_cl_s42.pt` (VisDrone + MAVREC + 13k COCO, FP32) | 0.25 / 0.25 | `botsort.yaml` | the flight model at the old default cutoff |
+| 4 | same `.pt` | 0.24 / 0.28 (`results/followme_cutoffs_balanced.json`) | `botsort.yaml` | F1-max cutoffs |
+| 5 | INT8 export | 0.23 / 0.29 (`results/followme_cutoffs_balanced_int8.json`) | `botsort.yaml` | INT8 speed |
+| 6 | INT8 export | 0.23 / 0.29 | `botsort_tuned.yaml` | exactly what flies (no flags) |
+
+Consecutive stages differ in one setting (4 -> 5: the INT8 export with its own cutoffs); `test_progression.py` checks
+that, the labels and the deviations. `vd_gray_s42.pt` and `vd_coco_m_s42.pt` were copied 11-28 from Google Drive
+`live_models/` (the folder the cutoff sweep's models and the flying `vd_mav_cl_s42.pt` come from; same file size as
+the laptop's copy) into `followme/weights/` (sha256 `4d9a9816...7b64` and `dc36d23c...940d`). Stage 1 at 0.25, not
+the F1-max 0.14 R7 used: 0.25 was live_follow's default until 11-26, so stages 1-3 share it and stage 4 shows the sweep.
+
+The lock is the flight's recorded click (`boxes.jsonl`), placed in each stage on the replay track overlapping the
+recorded target box; a detector that never boxes the target there never locks (printed, and the caption says
+"no lock yet"). `--lock-id` is passed to every stage if given. Each replay runs from the flight's first frame to the
+end of the clip (`--max-frames`), so the re-ID gallery builds up as in the flight. Outputs, in `--out`:
+`stage_<id>_<slug>/` (each replay's own `replay.mp4`, `commands.csv`, `replay_info.json`; reused on a rerun when the
+command matches and it covers the clip; `--force` reruns), `progression.mp4` (per stage a 2 s title card, then the
+clip at the flight's own clock with a caption: stage, detector / cutoffs / tracker, and what it measured in this clip;
+a summary card at the end) and `progression.json` (every number the captions show, `clip_definitions`, and each
+replay's `summary` for the whole replay). H.264 if `ffmpeg` is installed in WSL, else mp4v.
+
+1. `cd /mnt/c/Users/mahed/OneDrive/Documents/Jarvis/jarvis-lean/followme`
+2. `source ~/jarvis-follow/bin/activate`
+3. `git pull`
+4. `ls -d ~/follow_logs/20261128_*` (tonight's flights; the first real one is used below as `20261128_HHMMSS_droneA`: put its name in steps 5-7)
+5. `python progression.py --source ~/follow_logs/20261128_HHMMSS_droneA --timeline` (seconds, no model: per 5 s, people in view, the target's box height, mode / state, clicks, N, re-locks, from the flight's own logs; prints a suggested `--start`: 5 s before the first moment after the lock with 2+ people in view)
+6. `python progression.py --source ~/follow_logs/20261128_HHMMSS_droneA --start 60 --duration 25 --out /mnt/c/Users/mahed/Downloads/talk_videos/progression` (put the start you want from step 5; leave `--start` out to use the suggestion. It checks all six stages first, then runs six replays, then writes the video)
+7. Optional, with stage 2b: the same command plus `--stages 1,2,2b,3,4,5,6` (reuses stages 1-6, runs only 2b, re-renders). Another moment that ends no later: add `--render-only` with the new `--start` (no replay rerun).
+
+Time (estimate, not measured on the laptop): each replay runs every frame from the flight's start to the clip's end;
+from the 11-28 R7 runs (model.track 47 ms per frame for a `.pt`, 22 ms INT8 on the laptop) roughly 2 min of replay
+per flight minute for each `.pt` stage (1-4) and ~1 min for each INT8 stage (5-6): about 10 min per flight minute up
+to the clip's end for all six, plus ~1-2 min for the video. Each replay prints its fps and ETA. Disk: each
+`replay.mp4` is ~30 KB per frame (mp4v), so ~1 GB per 6 stages x 3 min.
+
 ## Tracker speed (laptop CPU, Michael 11-27)
 
 FPS of the 15 tracker setups of the 11-27 Colab tuning, each at its tuned settings, measured on Michael's laptop
@@ -441,6 +491,12 @@ the reason (no detector.csv, fake, no bench row, settings differ).
 
 ## Change log
 
+- **2026-11-28 (Michael, 16:06 PST): progression video.** New `progression.py` (see Progression video (Nov 28)):
+  the same flight through stages 1-6 (+ optional 2b), each stage a `replay.py` run with flags and a label naming its
+  deviations, all stages checked before anything runs, clip window chosen by `--start` / `--duration` (or the
+  `--timeline` suggestion), `progression.mp4` + `progression.json`. Weights `vd_gray_s42.pt` (VisDrone only) and
+  `vd_coco_m_s42.pt` (VisDrone + 6.5k COCO) copied from Drive `live_models/` into the laptop's `followme/weights/`. No
+  change to replay.py or live_follow.py. Tests: 12 in `test_progression.py`: 294 in all.
 - **2026-11-28 (Michael, 13:14 PST): re-lock cutoff 0.70 -> 0.79 for flights (and therefore replay).** His words:
   "if we're not talking about 0.7 versus 0.79, then let's just run 0.79" (13:11: "Let's just run 0.79 and I won't
   even talk about this... 5 seconds isn't that much"). `results/followme_reid_cutoff.json` now holds `match_sim` 0.79

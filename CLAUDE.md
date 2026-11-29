@@ -215,8 +215,8 @@ Michael 11-27) is merged on every regenerate: drone corrections ("droneB (correc
 and chat-history notes for what a run did not record (model, cutoffs, tracker, re-ID, fake test vs real flight, who was
 followed), always marked "from chat history:" and citing the chat time + seq or a commit; never overwrites a logged
 value; a key matching no run folder is ignored with a warning. Michael's WSL clone is
-`/mnt/c/Users/mahed/OneDrive/Documents/Jarvis/jarvis-lean` (branch `followme-folder`). The folder's 282 tests are run from inside it
-(`python -m pytest -q test_live_follow.py test_lockon.py test_geo.py test_lookhere.py test_drone_settings.py test_cutoffs_evidence.py test_reid_evidence.py test_reid_margin_evidence.py test_replay.py test_flight_log.py test_time_trackers.py test_side_by_side.py test_flight_vs_bench.py test_blind_spot_check.py`) and are **not** part of the
+`/mnt/c/Users/mahed/OneDrive/Documents/Jarvis/jarvis-lean` (branch `followme-folder`). The folder's 294 tests are run from inside it
+(`python -m pytest -q test_live_follow.py test_lockon.py test_geo.py test_lookhere.py test_drone_settings.py test_cutoffs_evidence.py test_reid_evidence.py test_reid_margin_evidence.py test_replay.py test_flight_log.py test_time_trackers.py test_side_by_side.py test_flight_vs_bench.py test_blind_spot_check.py test_progression.py`) and are **not** part of the
 `tests/` suite counted above. `run_lint.sh` does not lint it.
 
 `time_trackers.py` times the 15 tuned tracker setups on the laptop CPU (Michael 11-27: talk speed numbers come only
@@ -316,6 +316,15 @@ missing frame / file / weights, and writes `blind_spot.json` + a real-time clip 
 only cv2 / numpy / side_by_side until a model is asked for. Commands for the three Nov 28 talk videos (R7 stock vs
 trained on the Oct 25 clip, R8 histogram vs OSNet, R9 blind spot): README "Talk videos (Nov 28)". No numbers from
 them are committed.
+
+`progression.py` (11-28, talk) replays ONE flight through the build stages, each a `replay.py` subprocess with flags
+(`STAGES`): 1 stock `yolov8n.pt` at 0.25 + stock `botsort.yaml`, 2 `weights/vd_gray_s42.pt` (VisDrone only), optional 2b
+`weights/vd_coco_m_s42.pt`, 3 `weights/vd_mav_cl_s42.pt` at 0.25, 4 same at its F1-max, 5 INT8 + stock tracker, 6 what
+flies (no flags). Every stage is checked before any replay with replay's own functions and must deviate in exactly its
+declared `deviates` set with a label naming every value (else STOP). Replays run from frame 0 to the clip end
+(`--max-frames`), are reused on reruns, then `progression.mp4` (title card + captioned clip per stage + summary card)
+and `progression.json` (clip metrics from commands.csv, `CLIP_DEFINITIONS`). The two ablation `.pt` files were copied
+from Drive `live_models/` to the laptop's `followme/weights/` (gitignored). No numbers from it are committed.
 
 ## Engineering log
 
