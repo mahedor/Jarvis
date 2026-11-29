@@ -80,6 +80,10 @@ FIELD_HISTORY = [
     ("2026-11-27", "00a2133", "`running.reid_margin` (re-lock margin, decision `reid_margin`; shown in other settings)"),
     ("2026-11-28", "481b25d", "no new field: `running.match_sim` (re-ID column) 0.79 from here on, 0.70 before "
                               "(Michael 11-28)"),
+    ("2026-11-29", "1e5900b", "no new field: `running.match_sim` (re-ID column) 0.70 from here on, 0.79 before "
+                              "(Michael 11-29)"),
+    ("2026-11-29", "2451a48", "`running.search_yaw` (25.0 from here on, 50.0 before) and `running.search_s` (60.0, "
+                              "40.0 before), decisions `search_yaw` / `search_s` (Michael 11-29; shown in other settings)"),
 ]
 
 COLUMNS = ["date/time", "run folder", "drone", "serial", "firmware", "duration", "frames", "FPS", "airborne", "battery",
