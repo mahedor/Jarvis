@@ -96,6 +96,18 @@
    "source": "Michael 2026-11-28 16:35 PST: \"let's also drop the 2-second wait for spins\". While the spin search runs, lock-on does not apply RETRY_S (2.0 s) to refused tracks: it keeps looking every RECHECK_S (0.3 s) for as long as the track is in view (lockon.TargetLock.retry_wait, set by FollowLogic; live_follow.RETRY_DURING_SEARCH). Following / hovering keep RETRY_S 2.0 (unchanged; Michael is still deciding about it). Reason: on the 11-28 flight each spinning pass kept him in view only ~1.4-1.85 s, so after three quick checks the 2 s wait meant no further look on that pass.",
    "date": "2026-11-28",
    "skip_with": []
+  },
+  "search_yaw": {
+   "value": 25.0,
+   "source": "Michael 2026-11-29 13:09 PST: \"Let's change the threshold down to 0.7 and let's spin slower.\"; asked how much slower, ~13:25 PST he chose \"25% (~21\u00b0/s)\" (the option: \"Half speed: ~17 s per turn, ~3\u20133.7 s in view. Both turns ~34 s, so the 40 s search timeout goes to 60 s.\"). live_follow.SEARCH_YAW = 25.0 (% of max yaw while the spin search runs; was 50.0, Michael 2026-11-14 \"a 360 relatively quickly\"). Background: at 50% the drone turned ~43 deg/s (Nov 22 and Nov 28 telemetry), so he was in view ~1.4-1.85 s per pass, and OSNet scored his spinning views 0.57-0.71 vs 0.80-0.84 still (11-28 flight). UNTESTED: that yaw scales linearly with % (~21 deg/s is half of ~43, not measured) and that turning slower raises his scores; nothing has flown at 25% yet. Checked in replay too: replay's FollowLogic commands this yaw (commands.csv), but its frames and drone_yaw_deg are the flight's, so replay cannot show what a slower spin would have seen (replay.OFFLINE_DEVIATIONS).",
+   "date": "2026-11-29",
+   "skip_with": []
+  },
+  "search_s": {
+   "value": 60.0,
+   "source": "Michael 2026-11-29 ~13:25 PST, with the slower spin (search_yaw 25%): \"Both turns ~34 s, so the 40 s search timeout goes to 60 s.\" live_follow.SEARCH_S = 60.0 (seconds of spinning before the search gives up and hovers, if the two turns measured from drone_yaw_deg have not finished; was 40.0). ~34 s assumes yaw scales linearly with % (untested). Checked in replay too: replay ends its spin search on the recorded drone_yaw_deg or this timeout on the recorded clock, the same rule as live (replay.OFFLINE_DEVIATIONS).",
+   "date": "2026-11-29",
+   "skip_with": []
   }
  }
 }

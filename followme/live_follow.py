@@ -241,12 +241,21 @@ class Detector(threading.Thread):
             return self.vecs, self.embed_ms
 
 
-SEARCH_YAW = 50.0   # % of max yaw while searching. Michael 2026-11-14: "yaw pretty quickly... a 360 relatively quickly
-                    # but it SHOULDN'T change its coordinates" -> yaw only (roll = pitch = gaz = 0), NOT capped by
-                    # --max-speed (that cap is for following, which moves the drone; this only spins it)
+SEARCH_YAW = 25.0   # % of max yaw while searching. Michael 2026-11-29 13:09 PST: "let's spin slower"; ~13:25 PST he
+                    # chose "25% (~21 deg/s)" (the option: "Half speed: ~17 s per turn, ~3-3.7 s in view. Both turns ~34 s,
+                    # so the 40 s search timeout goes to 60 s."). Was 50.0 (Michael 2026-11-14: "yaw pretty quickly...
+                    # a 360 relatively quickly"), measured ~43 deg/s in the Nov 22 and Nov 28 telemetry, ~1.4-1.85 s
+                    # in view per pass; OSNet scored his spinning views 0.57-0.71 vs 0.80-0.84 still (11-28 flight).
+                    # UNTESTED: that yaw scales linearly with % (~21 deg/s is 43 / 2, not measured) and that turning
+                    # slower raises his scores; nothing has flown at 25% yet. In flight_decisions.json as search_yaw.
+                    # Still: yaw only (roll = pitch = gaz = 0, "it SHOULDN'T change its coordinates", 11-14), NOT
+                    # capped by --max-speed (that cap is for following, which moves the drone; this only spins it)
 SEARCH_DEG = 360.0  # one full turn per direction, measured from drone_yaw_deg telemetry
 SEARCH_BOTH = True  # Michael 2026-11-14: spin one way (toward the side last seen), then the other way, then hover
-SEARCH_S = 40.0     # safety timeout for the whole search if telemetry is missing or turns are slow; then hover.
+SEARCH_S = 60.0     # safety timeout for the whole search if telemetry is missing or turns are slow; then hover.
+                    # Michael 2026-11-29 ~13:25 PST, with the slower spin: "the 40 s search timeout goes to 60 s" (both
+                    # turns ~34 s at ~21 deg/s, if linear; at 40 s the timeout was ~2x the ~17 s two turns took at 50%).
+                    # Was 40.0. In flight_decisions.json as search_s.
                     # Counts SPINNING time only (11-28): the deadline moves out by the time spent in stop-and-look pauses
 # No RETRY_S wait while spinning (Michael 2026-11-28 16:35 PST: "let's also drop the 2-second wait for spins"): during
 # the spin search a refused track is looked at again every lockon.RECHECK_S (0.3 s) for as long as it is in view, not
@@ -274,8 +283,8 @@ class FollowLogic:
     Target choice and re-acquisition live in lockon.TargetLock (2026-11-10): a lost target is only re-locked onto a
     person whose re-ID vector matches the target's gallery; without a gallery it stays lost (no nearest-box guess).
     Lost for < lost_s: hover (the tracker often gets them back under the same ID). Then spin IN PLACE toward the side
-    they were last seen, quickly, for one full 360 (or search_s at most), re-ID checking everyone who comes into view
-    (Michael 2026-11-14). Then hover until picked again. Only yaw changes while searching: no roll/pitch/gaz.
+    they were last seen, at search_yaw (SEARCH_YAW 25%, slower since Michael 2026-11-29), for one full 360 (or search_s
+    at most), re-ID checking everyone who comes into view (Michael 2026-11-14). Then hover until picked again. Only yaw changes while searching: no roll/pitch/gaz.
     While spinning (and paused), lock-on looks at refused tracks every RECHECK_S, without the RETRY_S wait
     (retry_during_search False, Michael 11-28). Stop-and-look (--search-mode pause, opt-in; search_pause_s > 0): a
     usable candidate appearing mid-spin stops the spin (yaw 0) for up to search_pause_s so lock-on looks at it from a
@@ -870,8 +879,9 @@ def add_flight_args(ap):
                     help="lock-on appearance model: osnet (default; stops if boxmot/OSNet can't load), hist = colour "
                          "histogram baseline (tests only), none = no re-ID (a lost target is never re-acquired)")
     ap.add_argument("--match-sim", type=float, default=lockon.MATCH_SIM, help="re-ID similarity needed to re-lock (default: results/followme_reid_cutoff.json, 0.70, Michael 2026-11-29; 0.79 on 11-28, 0.70 before)")
-    ap.add_argument("--search-s", type=float, default=SEARCH_S, help="max seconds spinning to find a lost target (0 = just hover)")
-    ap.add_argument("--search-yaw", type=float, default=SEARCH_YAW, help="%% yaw while spinning in place to search")
+    ap.add_argument("--search-s", type=float, default=SEARCH_S, help="max seconds spinning to find a lost target (0 = just hover; default 60, Michael 2026-11-29; 40 before)")
+    ap.add_argument("--search-yaw", type=float, default=SEARCH_YAW, help="%% yaw while spinning in place to search (default 25, ~21 deg/s if linear, Michael 2026-11-29: "
+                         "\"let's spin slower\"; 50 = ~43 deg/s measured, before)")
     ap.add_argument("--search-deg", type=float, default=SEARCH_DEG, help="degrees per spin direction (360 = one full turn)")
     ap.add_argument("--search-one-way", action="store_true", help="only spin one way (default: one way, then the other)")
     ap.add_argument("--search-mode", default=SEARCH_MODE, choices=SEARCH_MODES,
@@ -952,6 +962,7 @@ def running_settings(args, drone_profile_applied, cutoffs=(None, None), precisio
                 reid_margin=lockon.MARGIN,           # no flag: FollowLogic's TargetLock always runs lockon.MARGIN
                 drone_profile_applied=drone_profile_applied, click_to_lock=not fk["auto_lock"],
                 search_deg=fk["search_deg"], search_both_ways=fk["search_both"], lost_s=fk["lost_s"],
+                search_yaw=fk["search_yaw"], search_s=fk["search_s"],
                 search_mode="pause" if fk["search_pause_s"] > 0 else "spin",
                 retry_during_search=fk["retry_during_search"])
 

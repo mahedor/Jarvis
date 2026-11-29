@@ -279,6 +279,11 @@ OFFLINE_DEVIATIONS = [
     "search spin: the 360-degree two-way search counts its turn from the RECORDED drone_yaw_deg (what the drone did in "
     "the flight), not from the yaw the replay commands. With no yaw telemetry (video, image folder) it ends on the "
     "SEARCH_S timeout.",
+    "search speed (11-29: SEARCH_YAW 25%, SEARCH_S 60 s, both checked decisions here too): replay commands that yaw "
+    "(commands.csv) and gives up after SEARCH_S of spinning on the recorded clock, as live, but its frames and "
+    "drone_yaw_deg are the flight's, turning at the speed that flight flew (50%, ~43 deg/s, for every flight before "
+    "11-29). So a replay cannot show what a slower spin would have seen (more time in view per pass, maybe higher re-ID "
+    "scores); only a flight can. On old footage it can test the re-lock cutoff on the spinning frames that flight recorded.",
     "search stop-and-look (11-28, only with --search-mode pause): replay makes the same pause decisions (which track, when, looks, refused / re-locked "
     "/ left view, the 'SEARCH (paused ...)' state with yaw 0), but its frames and drone_yaw_deg are the flight's: where "
     "the flight kept spinning, the replay's 'still' looks are of spinning frames and the candidate can leave view "

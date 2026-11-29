@@ -107,7 +107,7 @@ python replay.py --source ~/follow_logs/20261029_182029 --lock-id only@18s   # n
 
 Replay runs **what we fly** (Michael 11-26: "replay always matches whatever we're flying, unless I state explicitly
 otherwise"): it has no settings of its own. Flags and defaults, detector, cutoffs, tracker, input size, re-ID,
-match_sim, click-to-lock, `LOST_S` / `STALE_S` and the two-way 360° search all come from `live_follow.py` / `lockon.py`,
+match_sim, click-to-lock, `LOST_S` / `STALE_S` and the two-way 360° search (`SEARCH_YAW`, `SEARCH_S`) all come from `live_follow.py` / `lockon.py`,
 and the same check against `flight_decisions.json` runs first: any difference **stops**; `--off-decisions` runs it with
 a DEVIATION banner (printed at the start and the end, saved in `replay_info.json`, stamped on every frame of
 `replay.mp4` and in a `deviation` column of `commands.csv`). Nothing locks by itself: the lock is the flight's
@@ -117,7 +117,9 @@ a window click. Re-locks after a loss are the replay's own re-ID. Output in `<so
 
 Known offline deviations, printed on every run and saved in `replay_info.json`: no drone profile (no drone); commands
 are not sent, so the picture keeps showing what the flight did; the spin search counts turn from the recorded
-`drone_yaw_deg`, not from replay's own yaw (no yaw telemetry → ends on the `SEARCH_S` timeout); detection runs on
+`drone_yaw_deg`, not from replay's own yaw (no yaw telemetry → ends on the `SEARCH_S` timeout), and its frames turn at
+the speed the flight flew, so **replay cannot test the slower spin of 11-29** (it commands `SEARCH_YAW` 25%, but every
+flight before 11-29 spun at 50%; on that footage it can test the re-lock cutoff only); detection runs on
 every frame one at a time (live: background thread, newest frame), so `STALE_S` never fires and track IDs / re-ID
 timing can differ; frames are the re-encoded mp4; only lock / N / mode are replayed from the operator, not look/go
 or sticks; with `--search-mode pause` replay makes the same pause decisions but sees the flight's frames and yaw (a
@@ -153,6 +155,13 @@ V look at the shared spot (keeps watching a shared target) · X go to it.
   of 3 quick looks then a 2 s wait (`RETRY_S`, still used while following / hovering). Decision `retry_during_search`
   = false in `flight_decisions.json`. A look counts when it is requested (11-28 race fix), so the 3 quick looks are 3
   different frames at least 0.3 s apart.
+- **Spin speed (Michael 2026-11-29): `SEARCH_YAW` 25%, `SEARCH_S` 60 s.** "let's spin slower" (13:09 PST); asked how
+  much, he chose "25% (~21°/s)" (~13:25 PST; the option: "Half speed: ~17 s per turn, ~3–3.7 s in view. Both turns
+  ~34 s, so the 40 s search timeout goes to 60 s."). Was 50%, measured ~43 deg/s (Nov 22 and Nov 28 telemetry), ~1.4-1.85
+  s in view per pass, and OSNet scored his spinning views 0.57-0.71 vs 0.80-0.84 still. **Untested:** that yaw scales
+  linearly with % (~21 deg/s is half of ~43, not measured) and that turning slower raises his scores; nothing has flown
+  at 25% yet. Decisions `search_yaw` = 25.0 and `search_s` = 60.0 in `flight_decisions.json`, checked at startup and in
+  replay (replay commands the yaw and runs the timeout, but its frames are the flight's).
 - **Stop-and-look (opt-in comparison mode, `--search-mode pause`, 11-28):** a new usable person mid-spin stops the spin
   (yaw 0, nothing else moves), the gimbal tilts to centre them vertically as in FOLLOW, and after 0.5 s
   (`SEARCH_SETTLE_S`) lock-on takes 3 fresh still looks; it re-locks (FOLLOW), or the spin resumes when they are refused,
@@ -517,6 +526,21 @@ the reason (no detector.csv, fake, no bench row, settings differ).
 
 ## Change log
 
+- **2026-11-29 (Michael, 13:09 / ~13:25 PST): slower spin search, `SEARCH_YAW` 50 -> 25%, `SEARCH_S` 40 -> 60 s.**
+  His words: "Let's change the threshold down to 0.7 and let's spin slower." Asked how much slower, he answered
+  "25% (~21°/s)"; the option text was "Half speed: ~17 s per turn, ~3–3.7 s in view. Both turns ~34 s, so the 40 s
+  search timeout goes to 60 s." Background: at 50% the drone turned ~43 deg/s (Nov 22 and Nov 28 telemetry), so he was
+  in view ~1.4-1.85 s per pass, and OSNet scored his spinning views 0.57-0.71 vs 0.80-0.84 still. **Untested:** that
+  yaw scales linearly with % and that slower turning raises his scores (nothing has flown at 25%). New decisions
+  `search_yaw` = 25.0 and `search_s` = 60.0 in `flight_decisions.json`; `running_settings` now reports both, so the
+  startup check stops on `--search-yaw` / `--search-s` that differ (unless `--off-decisions`) and `drone.json`
+  `running` records them (the flight log shows them under other settings). `skip_with` is empty for both, like
+  `search_deg` / `search_both_ways`: replay's FollowLogic commands the yaw (commands.csv) and gives up after `SEARCH_S`
+  of spinning on the recorded clock, so it shares the decision. But **replay cannot test the slower spin**: its frames
+  and `drone_yaw_deg` are the flight's (every flight before 11-29 spun at 50%); new `replay.OFFLINE_DEVIATIONS` line.
+  On old footage replay can test the 0.70 cutoff only. Tests: 2 new in `test_live_follow.py` (the decisions and the
+  check in every mode; the default spin is 25% and times out after 60 s), 1 in `test_replay.py`; decision and preflight
+  assertions extended. 322 in all.
 - **2026-11-29 (Michael, 13:09 PST): re-lock cutoff 0.79 -> 0.70 for flights (and therefore replay).** His words:
   "Let's change the threshold down to 0.7 and let's spin slower." (just before: "So you're telling me things would
   have gotten caught with the 0.7 threshold?"). Reason, from the 11-28 flight `20261128_161128_droneA` (follow.csv

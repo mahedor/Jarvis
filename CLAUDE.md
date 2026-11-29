@@ -218,7 +218,7 @@ Michael 11-27) is merged on every regenerate: drone corrections ("droneB (correc
 and chat-history notes for what a run did not record (model, cutoffs, tracker, re-ID, fake test vs real flight, who was
 followed), always marked "from chat history:" and citing the chat time + seq or a commit; never overwrites a logged
 value; a key matching no run folder is ignored with a warning. Michael's WSL clone is
-`/mnt/c/Users/mahed/OneDrive/Documents/Jarvis/jarvis-lean` (branch `followme-folder`). The folder's 319 tests are run from inside it
+`/mnt/c/Users/mahed/OneDrive/Documents/Jarvis/jarvis-lean` (branch `followme-folder`). The folder's 322 tests are run from inside it
 (`python -m pytest -q test_live_follow.py test_lockon.py test_geo.py test_lookhere.py test_drone_settings.py test_cutoffs_evidence.py test_reid_evidence.py test_reid_margin_evidence.py test_replay.py test_flight_log.py test_time_trackers.py test_side_by_side.py test_flight_vs_bench.py test_blind_spot_check.py test_progression.py`) and are **not** part of the
 `tests/` suite counted above. `run_lint.sh` does not lint it.
 
@@ -262,7 +262,7 @@ rows) is closed and kept as history in the record's `known_gap` (`status` closed
 margin was measured at the flown cutoff. GALLERY_MAX / ADD_EVERY_S / the aggregation were swept
 too but have no decision. At startup `live_follow.py` compares what is
 about to run with `followme/flight_decisions.json` (only settings with a recorded decision, now including the tracker
-`botsort_tuned.yaml`, the detector precision `INT8`, `--imgsz 640`, `lost_s` 1.0, `match_sim` 0.70, `reid_margin` 0.05, `search_mode` spin and `retry_during_search` false) and stops on any
+`botsort_tuned.yaml`, the detector precision `INT8`, `--imgsz 640`, `lost_s` 1.0, `match_sim` 0.70, `reid_margin` 0.05, `search_mode` spin, `retry_during_search` false, `search_yaw` 25 and `search_s` 60) and stops on any
 difference unless `--off-decisions`; the result is written into each flight's `drone.json`.
 
 Spin search (11-28, after that day's flight at 0.79: OSNet scored him 0.57-0.71 on spinning views vs 0.80-0.84 still). Race
@@ -274,7 +274,12 @@ rechecked every `RECHECK_S` 0.3 s, `RETRY_S` 2.0 still applies outside the spin.
 (`--search-mode pause`, decision `search_mode` = spin, needs `--off-decisions` + a `--label` naming it): stop yaw for
 each new usable candidate, tilt the gimbal to centre it (FOLLOW's gimbal path), 3 fresh looks after
 `SEARCH_SETTLE_S` 0.5, resume on refusal / leaving view / `SEARCH_PAUSE_S` 2.0 (both chosen 11-28, not measured), one
-pause per track id, `SEARCH_S` counts spinning time only.
+pause per track id, `SEARCH_S` counts spinning time only. Slower spin (Michael 2026-11-29 13:09 PST "let's spin
+slower", ~13:25 PST "25% (~21°/s)"): `SEARCH_YAW` 50 -> 25% and `SEARCH_S` 40 -> 60 s, decisions `search_yaw` /
+`search_s` (`skip_with` [], checked in replay too: replay commands the yaw and runs the timeout). 50% measured ~43 deg/s
+(Nov 22 / Nov 28 telemetry, ~1.4-1.85 s in view per pass); untested that yaw scales linearly with % or that slower
+turning raises the scores; not flown yet. Replay cannot test it: its frames and `drone_yaw_deg` are the flight's
+(`replay.OFFLINE_DEVIATIONS`), so on old footage it tests the 0.70 cutoff only.
 
 The tracker is BoT-SORT (camera-motion compensation on, tracker re-ID off: the winner of
 `results/followme_tracker_scores.jsonl` at default settings) run from `followme/botsort_tuned.yaml`: the installed

@@ -91,6 +91,14 @@ def test_replay_has_no_settings_of_its_own():
         assert not hasattr(replay, name), f"replay.{name} would be a second source for a flight setting"
 
 
+def test_offline_deviations_say_replay_cannot_test_the_slower_spin():
+    """11-29: replay commands SEARCH_YAW but its frames and drone_yaw_deg are the flight's (FollowLogic gets the
+    recorded telemetry), so the slower spin can only be tested by flying; the list must say so."""
+    line = next(x for x in replay.OFFLINE_DEVIATIONS if x.startswith("search speed"))
+    assert "SEARCH_YAW 25%" in line and "SEARCH_S 60 s" in line and "cannot show what a slower spin" in line
+    assert "only a flight can" in line and "re-lock cutoff" in line
+
+
 def test_no_nearest_box_relock_left():
     """The old replay re-locked onto the nearest/biggest person by itself (pick_target). Gone; and lock-on only
     auto-locks with auto_lock=True, which is --auto-lock, a click_to_lock deviation."""
@@ -148,7 +156,8 @@ def test_replay_of_a_flight_runs_the_flight_program(flight, tmp_path):
     assert {s["name"] for s in pf["skipped"]} == {"detector_model", "detector_int8", "detector_precision", "tracker",
                                                   "imgsz", "drone_profile_applied"}
     assert info["tracker"]["file"] == "botsort_tuned.yaml" and info["detector"]["precision"] == "none (--fake-detector)"
-    assert {"click_to_lock", "lost_s", "match_sim", "search_deg", "search_both_ways", "reid"} <= set(pf["checked"])
+    assert {"click_to_lock", "lost_s", "match_sim", "search_deg", "search_both_ways", "search_yaw", "search_s",
+            "reid"} <= set(pf["checked"])
     assert info["offline_deviations"] == replay.OFFLINE_DEVIATIONS
     assert info["lock_source"].startswith("flight log: 1 recorded lock") and info["summary"]["locks_placed"] == 1
     rows = _rows(tmp_path)
