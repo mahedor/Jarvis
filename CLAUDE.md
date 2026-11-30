@@ -275,10 +275,10 @@ rechecked every `RECHECK_S` 0.3 s, `RETRY_S` 2.0 still applies outside the spin.
 each new usable candidate, tilt the gimbal to centre it (FOLLOW's gimbal path), 3 fresh looks after
 `SEARCH_SETTLE_S` 0.5, resume on refusal / leaving view / `SEARCH_PAUSE_S` 2.0 (both chosen 11-28, not measured), one
 pause per track id, `SEARCH_S` counts spinning time only. Slower spin (Michael 2026-11-29 13:09 PST "let's spin
-slower", ~13:25 PST "25% (~21°/s)"): `SEARCH_YAW` 50 -> 25% and `SEARCH_S` 40 -> 60 s, decisions `search_yaw` /
-`search_s` (`skip_with` [], checked in replay too: replay commands the yaw and runs the timeout). 50% measured ~43 deg/s
-(Nov 22 / Nov 28 telemetry, ~1.4-1.85 s in view per pass); untested that yaw scales linearly with % or that slower
-turning raises the scores; not flown yet. Replay cannot test it: its frames and `drone_yaw_deg` are the flight's
+slower", ~13:25 PST "25% (~21°/s)"), REVERTED 16:12 PST after flying it ("Can we increase the spin back to where it was
+before? The speed."): now `SEARCH_YAW` 50% and `SEARCH_S` 40 s again (25% / 60 s kept as history in the decisions `search_yaw` /
+`search_s`, `skip_with` [], checked in replay too: replay commands the yaw and runs the timeout). 50% measured ~43 deg/s
+(Nov 22 / Nov 28 telemetry, ~1.4-1.85 s in view per pass); 25% was flown on 11-29, its logs not yet read. Replay cannot test it: its frames and `drone_yaw_deg` are the flight's
 (`replay.OFFLINE_DEVIATIONS`), so on old footage it tests the 0.70 cutoff only.
 
 The tracker is BoT-SORT (camera-motion compensation on, tracker re-ID off: the winner of
