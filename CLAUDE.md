@@ -200,11 +200,12 @@ The live follow-me loop for a Parrot ANAFI 4K: YOLOv8n detector (INT8 OpenVINO) 
 compensation, settings tuned 11-27) → lock-on with OSNet re-ID (`lockon.py`) → Olympe commands. `lookhere.py` adds the two-drone "look here / go there"
 (share a clicked ground spot over a file or MQTT; built 2026-11-22, not yet flown). Runs in WSL from its own
 uv venv (`~/jarvis-follow`), not the repo `.venv`; see `followme/README.md`. **Nothing in `demo/`
-imports it.** Real flights on four days: 2026-10-29 (first flights with `live_follow.py`, drone A, follow without
+imports it.** Real flights on five days: 2026-10-29 (first flights with `live_follow.py`, drone A, follow without
 re-ID, which was built 11-10), 2026-11-15 (first lock-on flight: follow, OSNet re-ID re-locks and the two-way spin search
 ran on the real drone), 2026-11-22 (drone B's first flights and the first two-drone flight; look here / go there not
-flown) and 2026-11-28 (first flight with the full decided setup; the spin search turned past him without re-locking, and
-the spin fix that followed has not flown). Map position (`geo.py`) logged numbers but is unchecked against ground truth.
+flown) 2026-11-28 (first flight with the full decided setup; the spin search turned past him without re-locking) and
+2026-11-29 (spin fixes + match_sim 0.70: run 160710 at 25% spin re-locked mid-spin in 3 of 4 searches, run 162433 at
+50% in 7 of 7, 0.722-0.847, 39 re-locks; video link lost at ~13.9 m, landed safely). Map position (`geo.py`) logged numbers but is unchecked against ground truth.
 
 `followme/weights/` (detector + OSNet `.pt`) is gitignored. Flight logs (per-run video + `follow.csv`,
 300+ MB each) go to `~/follow_logs/` in the WSL home, outside the repo and OneDrive. `flight_log.py` (stdlib only) rewrites
@@ -278,7 +279,7 @@ pause per track id, `SEARCH_S` counts spinning time only. Slower spin (Michael 2
 slower", ~13:25 PST "25% (~21°/s)"), REVERTED 16:12 PST after flying it ("Can we increase the spin back to where it was
 before? The speed."): now `SEARCH_YAW` 50% and `SEARCH_S` 40 s again (25% / 60 s kept as history in the decisions `search_yaw` /
 `search_s`, `skip_with` [], checked in replay too: replay commands the yaw and runs the timeout). 50% measured ~43 deg/s
-(Nov 22 / Nov 28 telemetry, ~1.4-1.85 s in view per pass); 25% was flown on 11-29, its logs not yet read. Replay cannot test it: its frames and `drone_yaw_deg` are the flight's
+(Nov 22 / Nov 28 telemetry, ~1.4-1.85 s in view per pass); 11-29: 25% measured 22.1-22.7 deg/s (3 of 4 spin searches re-locked mid-spin), 50% 42.4-45.9 deg/s (7 of 7). Replay cannot test it: its frames and `drone_yaw_deg` are the flight's
 (`replay.OFFLINE_DEVIATIONS`), so on old footage it tests the 0.70 cutoff only.
 
 The tracker is BoT-SORT (camera-motion compensation on, tracker re-ID off: the winner of
