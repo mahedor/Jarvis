@@ -275,7 +275,7 @@ def test_code_defaults_are_the_decided_settings():
     assert dec["match_sim"] == lockon.MATCH_SIM
     assert dec["reid_margin"] == lockon.MARGIN                        # Michael 11-27 (test_reid_margin_evidence.py)
     assert dec["search_deg"] == lf.SEARCH_DEG and dec["search_both_ways"] == lf.SEARCH_BOTH
-    assert dec["search_yaw"] == lf.SEARCH_YAW == 25.0 and dec["search_s"] == lf.SEARCH_S == 60.0   # Michael 2026-11-29
+    assert dec["search_yaw"] == lf.SEARCH_YAW == 50.0 and dec["search_s"] == lf.SEARCH_S == 40.0   # Michael 2026-11-29 16:12 PST
     assert dec["lost_s"] == lf.LOST_S == 1.0                          # Michael 11-26: keep the 1 second hover
     for d in lf.load_decisions().values():                            # replay: replay.py's own check (test_replay.py)
         assert d["source"] and d["date"] and set(d["skip_with"]) <= {"--fake", "--fake-detector", "replay"}
@@ -298,39 +298,38 @@ def test_check_decisions_finds_every_kind_of_deviation():
     assert not lf.profile_ok("no drone_profile.json yet (run drone_settings.py --save on drone A)")
 
 
-def test_slower_spin_is_a_checked_decision():
-    """Michael 2026-11-29: "let's spin slower" -> SEARCH_YAW 25% ("25% (~21\u00b0/s)") and SEARCH_S 60 s. Both are
-    decisions checked in every mode (skip_with []): live, the fake drone, the fake detector and replay, whose
-    FollowLogic commands the yaw and runs the timeout too (it can't show a slower spin's frames: OFFLINE_DEVIATIONS)."""
+def test_spin_speed_is_a_checked_decision():
+    """Michael 2026-11-29 13:25 PST: 25% / 60 s ("let's spin slower"); 16:12 PST: "Can we increase the spin back to where
+    it was before? The speed." -> SEARCH_YAW 50% and SEARCH_S 40 s again. Both are decisions checked in every mode
+    (skip_with []): live, the fake drone, the fake detector and replay (OFFLINE_DEVIATIONS: it can't show other frames)."""
     dec = lf.load_decisions()
     y, t = dec["search_yaw"], dec["search_s"]
-    assert (y["value"], t["value"], y["date"], t["date"]) == (25.0, 60.0, "2026-11-29", "2026-11-29")
-    assert "let's spin slower" in y["source"] and "25% (~21\u00b0/s)" in y["source"]
-    assert "Half speed: ~17 s per turn, ~3\u20133.7 s in view." in y["source"] and "UNTESTED" in y["source"]
-    assert "the 40 s search timeout goes to 60 s" in t["source"]
+    assert (y["value"], t["value"], y["date"], t["date"]) == (50.0, 40.0, "2026-11-29", "2026-11-29")
+    assert "increase the spin back to where it was before" in y["source"] and "25% (~21\u00b0/s)" in y["source"]
+    assert "the 40 s search timeout goes to 60 s" in t["source"] and "back" in t["source"]
     assert y["skip_with"] == t["skip_with"] == []
     args = lf.build_parser().parse_args([])
     act = lf.running_settings(args, True, precision="INT8")
-    assert (act["search_yaw"], act["search_s"]) == (25.0, 60.0)
-    old = lf.running_settings(lf.build_parser().parse_args(["--search-yaw", "50", "--search-s", "40"]), True,
-                              precision="INT8")
+    assert (act["search_yaw"], act["search_s"]) == (50.0, 40.0)
+    slow = lf.running_settings(lf.build_parser().parse_args(["--search-yaw", "25", "--search-s", "60"]), True,
+                               precision="INT8")
     for modes in (set(), {"--fake"}, {"--fake-detector"}, {"replay"}):
-        r = lf.check_decisions(old, dec, modes)
+        r = lf.check_decisions(slow, dec, modes)
         devs = {x["name"]: (x["decided"], x["actual"]) for x in r["deviations"]}
-        assert devs["search_yaw"] == (25.0, 50.0) and devs["search_s"] == (60.0, 40.0), modes
+        assert devs["search_yaw"] == (50.0, 25.0) and devs["search_s"] == (40.0, 60.0), modes
     L = lf.make_follow_logic({0}, args)
-    assert (L.search_yaw, L.search_s) == (25.0, 60.0)
+    assert (L.search_yaw, L.search_s) == (50.0, 40.0)
 
 
-def test_default_spin_is_25_percent_and_times_out_after_60_s():
+def test_default_spin_is_50_percent_and_times_out_after_40_s():
     L = lf.FollowLogic({0}, max_speed=5, lost_s=1.0, auto_lock=True); t0 = 1000.0
     L.step([person(1000)], t0, t0, W, H, TEL)                    # last seen on the RIGHT
     cmd, info = L.step([], t0 + 1.5, t0 + 1.5, W, H, TEL)
-    assert info["state"].startswith("SEARCH (spinning") and cmd["yaw"] == 25.0
-    t = t0 + 1.0 + 59.9                                          # no yaw telemetry: only the timeout ends it
+    assert info["state"].startswith("SEARCH (spinning") and cmd["yaw"] == 50.0
+    t = t0 + 1.0 + 39.9                                          # no yaw telemetry: only the timeout ends it
     cmd, info = L.step([], t, t, W, H, TEL)
-    assert info["state"].startswith("SEARCH (spinning") and cmd["yaw"] == 25.0   # at 40 s this was already over
-    t = t0 + 1.0 + 60.1
+    assert info["state"].startswith("SEARCH (spinning") and cmd["yaw"] == 50.0
+    t = t0 + 1.0 + 40.1
     cmd, info = L.step([], t, t, W, H, TEL)
     assert info["state"].startswith("LOST") and all(v == 0 for v in cmd.values())
 
@@ -341,7 +340,7 @@ def test_preflight_pass_is_logged():
     pf = _latest_drone_json()["preflight"]
     assert pf["passed"] and not pf["deviations"] and not pf["off_decisions"]
     assert {"reid", "match_sim", "detection_cutoffs", "search_deg", "search_yaw", "search_s"} <= set(pf["checked"])
-    assert (_latest_drone_json()["running"]["search_yaw"], _latest_drone_json()["running"]["search_s"]) == (25.0, 60.0)
+    assert (_latest_drone_json()["running"]["search_yaw"], _latest_drone_json()["running"]["search_s"]) == (50.0, 40.0)
     assert {s["name"] for s in pf["skipped"]} == {"detector_model", "detector_int8", "detector_precision", "tracker",
                                                   "imgsz", "drone_profile_applied", "click_to_lock"}
     assert _latest_drone_json()["running"]["tracker"] == "botsort_tuned.yaml"

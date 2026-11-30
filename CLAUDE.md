@@ -262,7 +262,7 @@ rows) is closed and kept as history in the record's `known_gap` (`status` closed
 margin was measured at the flown cutoff. GALLERY_MAX / ADD_EVERY_S / the aggregation were swept
 too but have no decision. At startup `live_follow.py` compares what is
 about to run with `followme/flight_decisions.json` (only settings with a recorded decision, now including the tracker
-`botsort_tuned.yaml`, the detector precision `INT8`, `--imgsz 640`, `lost_s` 1.0, `match_sim` 0.70, `reid_margin` 0.05, `search_mode` spin, `retry_during_search` false, `search_yaw` 25 and `search_s` 60) and stops on any
+`botsort_tuned.yaml`, the detector precision `INT8`, `--imgsz 640`, `lost_s` 1.0, `match_sim` 0.70, `reid_margin` 0.05, `search_mode` spin, `retry_during_search` false, `search_yaw` 50 and `search_s` 40) and stops on any
 difference unless `--off-decisions`; the result is written into each flight's `drone.json`.
 
 Spin search (11-28, after that day's flight at 0.79: OSNet scored him 0.57-0.71 on spinning views vs 0.80-0.84 still). Race

@@ -5,19 +5,25 @@
    "value": "weights/vd_mav_cl_s42_int8_openvino_model",
    "source": "Michael 11-22: fly the INT8 detector, stop if missing (README change log 2026-11-22; commits aae2f0f, 29b47ec; INT8_MODEL comment in live_follow.py). Path is relative to followme/.",
    "date": "2026-11-22",
-   "skip_with": ["--fake-detector"]
+   "skip_with": [
+    "--fake-detector"
+   ]
   },
   "detector_int8": {
    "value": true,
    "source": "Michael 11-22: INT8 OpenVINO, measured 10-29 at ~3x faster than the .pt for -0.01 F1 (README change log 2026-11-22; commit aae2f0f).",
    "date": "2026-11-22",
-   "skip_with": ["--fake-detector"]
+   "skip_with": [
+    "--fake-detector"
+   ]
   },
   "detector_precision": {
    "value": "INT8",
    "source": "Michael 11-22: fly the INT8 quantized detector (README change log 2026-11-22). Read at startup from the model files themselves (live_follow.detector_precision: the OpenVINO export's metadata.yaml args.int8 / args.quantize, cross-checked against the FakeQuantize layers in its .xml), not from the folder name; a precision the files do not record is a deviation. Michael 11-27: quantization must be impossible to miss.",
    "date": "2026-11-22",
-   "skip_with": ["--fake-detector"]
+   "skip_with": [
+    "--fake-detector"
+   ]
   },
   "detection_cutoffs": {
    "value": "results/followme_cutoffs_balanced_int8.json",
@@ -29,13 +35,17 @@
    "value": "botsort_tuned.yaml",
    "source": "Michael 11-27: fly BoT-SORT with five settings tuned: track_high_thresh 0.40, new_track_thresh 0.40, track_low_thresh 0.05, match_thresh 0.90, track_buffer 60 (fuse_score True and everything else as Ultralytics' stock botsort.yaml: camera-motion compensation sparseOptFlow on, tracker re-ID off). followme/botsort_tuned.yaml; decision record results/followme_tracker_settings_choice.json (live_follow stops if the yaml differs from it). Evidence: results/followme_tracker_settings_sweep.jsonl + _summary.json (tracker_settings_sweep.py, Colab 11-27, byte-exact from Drive): chosen on VisDrone-MOT val class-average HOTA, checked on test-dev, MOT17, MOT20 and the flight-like INT8 detector. Stock -> tuned: val 0.2658 -> 0.2776, test-dev 0.2927 -> 0.2996, MOT17 0.3946 -> 0.4040, MOT20 0.3173 -> 0.3326, INT8 val 0.2508 -> 0.2574, INT8 test-dev 0.2823 -> 0.2925. match_thresh 0.90, not the val-best 0.975: 0.975 was only +0.0026 on val (within Michael's +-0.003 seed-noise figure) and fell below stock on MOT20 (0.3166 vs 0.3173). The tracker itself: Michael 11-26 kept BoT-SORT + camera-motion compensation, tracker re-ID off, the tracker benchmark winner on all four sets (followme_tracker_comparison_v5, results/followme_tracker_scores.jsonl: val 0.2658, test-dev 0.2927, MOT17 0.3946, MOT20 0.3173 at default settings; tracker re-ID rejected 11-15 for ~270 vs ~21-30 ms/frame). Flights until 11-27 ran the stock botsort.yaml.",
    "date": "2026-11-27",
-   "skip_with": ["--fake-detector"]
+   "skip_with": [
+    "--fake-detector"
+   ]
   },
   "imgsz": {
    "value": 640,
    "source": "Michael 11-26: 'if that's what we've been doing this whole time then that's fine'. 640 is live_follow's default since the first version (ce5675a, and the Downloads copy before it) and no flight command passed --imgsz; the detector was trained, F1-swept (thresholds_balanced.py) and tracker-benchmarked at 640.",
    "date": "2026-11-26",
-   "skip_with": ["--fake-detector"]
+   "skip_with": [
+    "--fake-detector"
+   ]
   },
   "reid": {
    "value": "osnet",
@@ -59,13 +69,18 @@
    "value": true,
    "source": "Michael 11-22: push drone_profile.json on every connect; can't apply -> stop (README change log 2026-11-22; commits ba12485, 29b47ec).",
    "date": "2026-11-22",
-   "skip_with": ["--fake", "replay"]
+   "skip_with": [
+    "--fake",
+    "replay"
+   ]
   },
   "click_to_lock": {
    "value": true,
    "source": "Michael 11-20: lock only on a click, never an automatic 'biggest person' (lockon.py docstring 'Lock rule (Michael 2026-11-20)'; README 'Lock-on behavior'). --auto-lock is for the fake-drone test only.",
    "date": "2026-11-20",
-   "skip_with": ["--fake"]
+   "skip_with": [
+    "--fake"
+   ]
   },
   "search_deg": {
    "value": 360.0,
@@ -98,14 +113,14 @@
    "skip_with": []
   },
   "search_yaw": {
-   "value": 25.0,
-   "source": "Michael 2026-11-29 13:09 PST: \"Let's change the threshold down to 0.7 and let's spin slower.\"; asked how much slower, ~13:25 PST he chose \"25% (~21\u00b0/s)\" (the option: \"Half speed: ~17 s per turn, ~3\u20133.7 s in view. Both turns ~34 s, so the 40 s search timeout goes to 60 s.\"). live_follow.SEARCH_YAW = 25.0 (% of max yaw while the spin search runs; was 50.0, Michael 2026-11-14 \"a 360 relatively quickly\"). Background: at 50% the drone turned ~43 deg/s (Nov 22 and Nov 28 telemetry), so he was in view ~1.4-1.85 s per pass, and OSNet scored his spinning views 0.57-0.71 vs 0.80-0.84 still (11-28 flight). UNTESTED: that yaw scales linearly with % (~21 deg/s is half of ~43, not measured) and that turning slower raises his scores; nothing has flown at 25% yet. Checked in replay too: replay's FollowLogic commands this yaw (commands.csv), but its frames and drone_yaw_deg are the flight's, so replay cannot show what a slower spin would have seen (replay.OFFLINE_DEVIATIONS).",
+   "value": 50.0,
+   "source": "Michael 2026-11-29 16:12 PST, after flying at 25%: \"Can we increase the spin back to where it was before? The speed.\" live_follow.SEARCH_YAW = 50.0 again (the value from 2026-11-14, \"a 360 relatively quickly\"; ~43 deg/s measured Nov 22 and Nov 28). History: 25.0 from 2026-11-29 ~13:25 PST (\"let's spin slower\", \"25% (~21\u00b0/s)\"), flown on 11-29 before this change. Checked in replay too (replay commands this yaw; its frames and drone_yaw_deg are the flight's, replay.OFFLINE_DEVIATIONS).",
    "date": "2026-11-29",
    "skip_with": []
   },
   "search_s": {
-   "value": 60.0,
-   "source": "Michael 2026-11-29 ~13:25 PST, with the slower spin (search_yaw 25%): \"Both turns ~34 s, so the 40 s search timeout goes to 60 s.\" live_follow.SEARCH_S = 60.0 (seconds of spinning before the search gives up and hovers, if the two turns measured from drone_yaw_deg have not finished; was 40.0). ~34 s assumes yaw scales linearly with % (untested). Checked in replay too: replay ends its spin search on the recorded drone_yaw_deg or this timeout on the recorded clock, the same rule as live (replay.OFFLINE_DEVIATIONS).",
+   "value": 40.0,
+   "source": "Michael 2026-11-29 16:12 PST: spin speed back to before, so the search timeout goes back with it to 40.0 s (the 60.0 s of 2026-11-29 ~13:25 PST was chosen for the 25% spin: \"Both turns ~34 s, so the 40 s search timeout goes to 60 s.\"). live_follow.SEARCH_S = 40.0. Checked in replay too (same rule on the recorded clock, replay.OFFLINE_DEVIATIONS).",
    "date": "2026-11-29",
    "skip_with": []
   }

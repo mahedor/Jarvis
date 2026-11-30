@@ -241,21 +241,18 @@ class Detector(threading.Thread):
             return self.vecs, self.embed_ms
 
 
-SEARCH_YAW = 25.0   # % of max yaw while searching. Michael 2026-11-29 13:09 PST: "let's spin slower"; ~13:25 PST he
-                    # chose "25% (~21 deg/s)" (the option: "Half speed: ~17 s per turn, ~3-3.7 s in view. Both turns ~34 s,
-                    # so the 40 s search timeout goes to 60 s."). Was 50.0 (Michael 2026-11-14: "yaw pretty quickly...
-                    # a 360 relatively quickly"), measured ~43 deg/s in the Nov 22 and Nov 28 telemetry, ~1.4-1.85 s
-                    # in view per pass; OSNet scored his spinning views 0.57-0.71 vs 0.80-0.84 still (11-28 flight).
-                    # UNTESTED: that yaw scales linearly with % (~21 deg/s is 43 / 2, not measured) and that turning
-                    # slower raises his scores; nothing has flown at 25% yet. In flight_decisions.json as search_yaw.
+SEARCH_YAW = 50.0   # % of max yaw while searching. Michael 2026-11-29 16:12 PST: "Can we increase the spin back to where
+                    # it was before? The speed." -> back to 50.0 (Michael 2026-11-14: "yaw pretty quickly... a 360
+                    # relatively quickly"), ~43 deg/s measured in the Nov 22 and Nov 28 telemetry. History: 25.0 from
+                    # 2026-11-29 13:25 PST ("let's spin slower", "25% (~21 deg/s)"), flown once on 11-29 before he
+                    # switched it back. In flight_decisions.json as search_yaw.
                     # Still: yaw only (roll = pitch = gaz = 0, "it SHOULDN'T change its coordinates", 11-14), NOT
                     # capped by --max-speed (that cap is for following, which moves the drone; this only spins it)
 SEARCH_DEG = 360.0  # one full turn per direction, measured from drone_yaw_deg telemetry
 SEARCH_BOTH = True  # Michael 2026-11-14: spin one way (toward the side last seen), then the other way, then hover
-SEARCH_S = 60.0     # safety timeout for the whole search if telemetry is missing or turns are slow; then hover.
-                    # Michael 2026-11-29 ~13:25 PST, with the slower spin: "the 40 s search timeout goes to 60 s" (both
-                    # turns ~34 s at ~21 deg/s, if linear; at 40 s the timeout was ~2x the ~17 s two turns took at 50%).
-                    # Was 40.0. In flight_decisions.json as search_s.
+SEARCH_S = 40.0     # safety timeout for the whole search if telemetry is missing or turns are slow; then hover.
+                    # Back to 40.0 with the spin speed (Michael 2026-11-29 16:12 PST); 60.0 from 13:25 PST went with
+                    # the 25% spin. In flight_decisions.json as search_s.
                     # Counts SPINNING time only (11-28): the deadline moves out by the time spent in stop-and-look pauses
 # No RETRY_S wait while spinning (Michael 2026-11-28 16:35 PST: "let's also drop the 2-second wait for spins"): during
 # the spin search a refused track is looked at again every lockon.RECHECK_S (0.3 s) for as long as it is in view, not

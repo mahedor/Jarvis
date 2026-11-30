@@ -95,7 +95,7 @@ def test_offline_deviations_say_replay_cannot_test_the_slower_spin():
     """11-29: replay commands SEARCH_YAW but its frames and drone_yaw_deg are the flight's (FollowLogic gets the
     recorded telemetry), so the slower spin can only be tested by flying; the list must say so."""
     line = next(x for x in replay.OFFLINE_DEVIATIONS if x.startswith("search speed"))
-    assert "SEARCH_YAW 25%" in line and "SEARCH_S 60 s" in line and "cannot show what a slower spin" in line
+    assert "SEARCH_YAW 50%" in line and "SEARCH_S 40 s" in line and "cannot show what a different spin speed" in line
     assert "only a flight can" in line and "re-lock cutoff" in line
 
 
