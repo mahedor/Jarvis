@@ -84,6 +84,8 @@ FIELD_HISTORY = [
                               "(Michael 11-29)"),
     ("2026-11-29", "2451a48", "`running.search_yaw` (25.0 from here on, 50.0 before) and `running.search_s` (60.0, "
                               "40.0 before), decisions `search_yaw` / `search_s` (Michael 11-29; shown in other settings)"),
+    ("2026-11-29", "5e925e5", "`running.gallery_max` (re-ID gallery size, decision `gallery_max`: 10 from here on; not "
+                              "recorded before, lockon.GALLERY_MAX was 12; Michael 11-29; shown in other settings)"),
 ]
 
 COLUMNS = ["date/time", "run folder", "drone", "serial", "firmware", "duration", "frames", "FPS", "airborne", "battery",

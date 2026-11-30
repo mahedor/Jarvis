@@ -167,9 +167,11 @@ def test_gallery_gap_is_open_and_named():
     assert (right, wrong) == ([176, 174], [5, 4]) and "(176 vs 174)" in nm["reading"] and "(5 vs 4)" in nm["reading"]
     rest = {g: one[str(g)]["ALL|check"] for g in grid if g >= 3}
     assert min(v["right"] for v in rest.values()) == 0.725 and max(v["right"] for v in rest.values()) == 0.7333
-    assert min(v["wrong_present"] for v in rest.values()) == 0.0167 and max(v["wrong_present"] for v in rest.values()) == 0.025
+    wp = [v["wrong_present"] for v in rest.values()]
+    assert (min(wp), max(wp)) == (0.0167, 0.025)
     assert one["1"]["ALL|check"]["right"] == 0.6958 and "right 0.6958" in nm["reading"]
-    assert "gallery_gap" in dec["reid_margin"]["source"] and "GALLERY_MAX 10 without re-measurement" in dec["reid_margin"]["source"]
+    src = dec["reid_margin"]["source"]
+    assert "gallery_gap" in src and "GALLERY_MAX 10 without re-measurement" in src
     assert "gallery_gap" in REC["_about"] and "gallery_gap" in REC["sweep_auto_pick"]["note"]
 
 
