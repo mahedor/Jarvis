@@ -1,5 +1,5 @@
 {
- "_about": "Decision record, written on 2026-11-27, known_gap added 2026-11-28 and closed 2026-11-29 (NOT a program output; the numbers were copied from the evidence by a script and are checked against it). margin is how much the best re-ID match must beat the runner-up by before lock-on re-locks onto it (lockon.MARGIN, used together with match_sim). Michael chose it by judgment among the four measured options; it is not the output of any argmax. lockon.py reads margin from this file and stops if it is missing. Every number below is checked against the evidence files (program outputs, committed byte-exact) by followme/test_reid_margin_evidence.py.",
+ "_about": "Decision record, written on 2026-11-27, known_gap added 2026-11-28 and closed 2026-11-29, gallery_gap (GALLERY_MAX 12 measured, 10 flown) added 2026-11-29 and open (NOT a program output; the numbers were copied from the evidence by a script and are checked against it). margin is how much the best re-ID match must beat the runner-up by before lock-on re-locks onto it (lockon.MARGIN, used together with match_sim). Michael chose it by judgment among the four measured options; it is not the output of any argmax. lockon.py reads margin from this file and stops if it is missing. Every number below is checked against the evidence files (program outputs, committed byte-exact) by followme/test_reid_margin_evidence.py.",
  "margin": 0.05,
  "decided_by": "Michael",
  "date": "2026-11-27",
@@ -60,6 +60,21 @@
    "reading": "Written by Claude 2026-11-28 from these rows, not a decision by Michael. At 0.80 the cutoff alone already keeps wrong re-locks with the target present low (margin 0: 0.0254; margin 0.02: 0.0195; at 0.70, same split: 0.1003 / 0.0629), so the reason given for rejecting 0.02 (~7% wrong with him present, measured at 0.70) does not carry over unchanged; 0.05 still has fewer wrong re-locks than 0.02 and more right ones than 0.10 at both 0.75 and 0.80. Not re-decided."
   }
  },
+ "gallery_gap": {
+  "measured_at_gallery_max": 12,
+  "flown_at_gallery_max": 10,
+  "since": "2026-11-29",
+  "status": "open",
+  "decided_at": "2026-11-29 21:01 PST",
+  "words": "Let's say 10 bro come on it's not that deep",
+  "note": "The margin was measured (and chosen, 2026-11-27) with lockon.GALLERY_MAX 12 (the summary's current G, the metric below). From Michael's 2026-11-29 21:01 PST decision (on the talk slide's \"12 looks, one per second = 12 seconds\") lockon.GALLERY_MAX is 10, so the margin 0.05 flies with a 10-look gallery WITHOUT re-measurement: the sweep has no rows at GALLERY_MAX 10 (its grid is 1 / 3 / 5 / 8 / 12 / 20). 10 lies between the measured 8 and 12, which are within noise of each other at margin 0.05 (nearest_measured). Open: nothing re-measures it.",
+  "nearest_measured": {
+   "what": "The summary's one_at_a_time_from_current.G (ADD_EVERY_S 1.0, max, margin 0.05, match_sim 0.70; only GALLERY_MAX changed), dataset ALL, check half (n_present_multi 240, n_absent_multi 239): the decision's metric, at the two measured gallery sizes either side of 10. Context only, not 10.",
+   "GALLERY_MAX 8": {"right": 0.7333, "wrong_present": 0.0208, "none_present": 0.2458, "wrong_absent": 0.1632},
+   "GALLERY_MAX 12": {"right": 0.725, "wrong_present": 0.0167, "none_present": 0.2583, "wrong_absent": 0.1632},
+   "reading": "Written by Claude 2026-11-29 from these rows, not a measurement of 10. 8 and 12 differ by 2 right re-locks (176 vs 174) and 1 wrong re-lock with the target present (5 vs 4) out of 240 check-half trials, and have the same wrong_absent. Every measured size from 3 to 20 has right 0.725-0.7333 and wrong_present 0.0167-0.025 on this half; only 1 is lower (right 0.6958)."
+  }
+ },
  "metric": "Rates per trial, from the sweep rows at lockon.py's settings at the time (GALLERY_MAX 12, ADD_EVERY_S 1.0 s, max cosine to the gallery, match_sim 0.70) with only the margin changed (the summary's one_at_a_time_from_current.margin). A trial = a target's gallery, then a query frame 1 / 3 / 10 s after its last sample. right / wrong_present / none_present: target in the query frame with at least one stranger; the re-lock went to the target / to a stranger / to nobody. wrong_absent: target not in the frame, at least two strangers; a stranger was re-locked. Rule = lockon.TargetLock: accept the top candidate if top >= match_sim and top - runner-up >= margin.",
  "trial_counts": {
   "ALL|check": {"n_present_multi": 240, "n_absent_multi": 239},
@@ -115,6 +130,6 @@
   "settings": {"G": 5, "spacing": 1.0, "agg": "max", "margin": 0.05},
   "rule": "feasible = wrong_present <= current and wrong_absent <= current on choose (ALL); max right; ties fewest changes then smaller G",
   "n_feasible": 97,
-  "note": "The summary's 'chosen' block: the script's pre-registered pick over the whole grid on the choose half. Its margin is also 0.05, but it changes GALLERY_MAX to 5; this record decides only the margin. 'feasible' is defined against the current settings (margin 0.05 included), so the pick's 0.05 is not independent support for 0.05. GALLERY_MAX, ADD_EVERY_S and the aggregation are not decided here (no decision recorded) and stay as lockon.py has them."
+  "note": "The summary's 'chosen' block: the script's pre-registered pick over the whole grid on the choose half. Its margin is also 0.05, but it changes GALLERY_MAX to 5; this record decides only the margin. 'feasible' is defined against the current settings (margin 0.05 included), so the pick's 0.05 is not independent support for 0.05. GALLERY_MAX, ADD_EVERY_S and the aggregation are not decided here (no decision recorded) and stay as lockon.py has them. GALLERY_MAX got its own decision on 2026-11-29 (10, not the pick's 5: Michael's round number for the talk, flight_decisions.json gallery_max; see gallery_gap)."
  }
 }

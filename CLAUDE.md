@@ -219,7 +219,7 @@ Michael 11-27) is merged on every regenerate: drone corrections ("droneB (correc
 and chat-history notes for what a run did not record (model, cutoffs, tracker, re-ID, fake test vs real flight, who was
 followed), always marked "from chat history:" and citing the chat time + seq or a commit; never overwrites a logged
 value; a key matching no run folder is ignored with a warning. Michael's WSL clone is
-`/mnt/c/Users/mahed/OneDrive/Documents/Jarvis/jarvis-lean` (branch `followme-folder`). The folder's 322 tests are run from inside it
+`/mnt/c/Users/mahed/OneDrive/Documents/Jarvis/jarvis-lean` (branch `followme-folder`). The folder's 324 tests are run from inside it
 (`python -m pytest -q test_live_follow.py test_lockon.py test_geo.py test_lookhere.py test_drone_settings.py test_cutoffs_evidence.py test_reid_evidence.py test_reid_margin_evidence.py test_replay.py test_flight_log.py test_time_trackers.py test_side_by_side.py test_flight_vs_bench.py test_blind_spot_check.py test_progression.py`) and are **not** part of the
 `tests/` suite counted above. `run_lint.sh` does not lint it.
 
@@ -260,10 +260,14 @@ sequences, reid_bench_v3's scores reproduced within 4.8e-07); `test_reid_margin_
 the record against it and that the code runs the recorded value. The sweep ran at match_sim 0.70, the cutoff that flies
 again from 11-29; the known gap (flown at 0.79 without re-measurement 2026-11-28 to 2026-11-29, the sweep has no 0.79
 rows) is closed and kept as history in the record's `known_gap` (`status` closed), and the test asserts again that the
-margin was measured at the flown cutoff. GALLERY_MAX / ADD_EVERY_S / the aggregation were swept
-too but have no decision. At startup `live_follow.py` compares what is
+margin was measured at the flown cutoff. The re-ID gallery `lockon.GALLERY_MAX` is 10 since Michael 2026-11-29
+21:01 PST (the talk slide said 12 looks = 12 seconds: "Let's say 10 bro come on it's not that deep", so the drone flies
+what the slide says; decision `gallery_max`, was 12). 10 is unmeasured: the sweep ran 1 / 3 / 5 / 8 / 12 / 20 (ALL|check
+right 0.6958 / 0.725 / 0.725 / 0.7333 / 0.725 / 0.725), 10 lies between 8 and 12, within noise of each other. The margin
+was measured at 12, an OPEN gap kept in the record's `gallery_gap` (8 and 12 rows beside it; the test asserts measured
+12, flown = lockon's 10). ADD_EVERY_S / the aggregation were swept too but have no decision. At startup `live_follow.py` compares what is
 about to run with `followme/flight_decisions.json` (only settings with a recorded decision, now including the tracker
-`botsort_tuned.yaml`, the detector precision `INT8`, `--imgsz 640`, `lost_s` 1.0, `match_sim` 0.70, `reid_margin` 0.05, `search_mode` spin, `retry_during_search` false, `search_yaw` 50 and `search_s` 40) and stops on any
+`botsort_tuned.yaml`, the detector precision `INT8`, `--imgsz 640`, `lost_s` 1.0, `match_sim` 0.70, `reid_margin` 0.05, `gallery_max` 10, `search_mode` spin, `retry_during_search` false, `search_yaw` 50 and `search_s` 40) and stops on any
 difference unless `--off-decisions`; the result is written into each flight's `drone.json`.
 
 Spin search (11-28, after that day's flight at 0.79: OSNet scored him 0.57-0.71 on spinning views vs 0.80-0.84 still). Race

@@ -57,7 +57,7 @@ def test_gallery_rate_limited_and_capped():
     t = 1.0
     for _ in range(lockon.GALLERY_MAX + 5):
         lock.update([trk(1)], {1: A}, t); t += 1
-    assert len(lock.gallery) == lockon.GALLERY_MAX
+    assert len(lock.gallery) == lockon.GALLERY_MAX == 10      # Michael 2026-11-29 21:01 PST (decision gallery_max)
 
 
 def test_reacquires_target_under_new_id_and_ignores_stranger():

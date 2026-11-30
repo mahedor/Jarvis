@@ -42,7 +42,7 @@ Nothing in `demo/` imports this folder.
 | `flight_plan_1128.txt` | Print copy of the 11-28 comparison flight plan |
 | `blind_spot_check.py` | The dusk blind spot on flight `20261029_182029` (frames 3507-3879, every 6th) re-checked with today's flight detector: hits per model in gap_fps.py's region, per-frame JSON + a short clip. See Talk videos (Nov 28) |
 | `progression.py` | The progression video (11-28): one flight replayed through each build stage (stock YOLOv8n -> VisDrone only -> flight model at 0.25 -> F1-max cutoffs -> INT8 -> tuned tracker), the same moment one stage after another, captioned with what each replay measured; `progression.json` holds the numbers. See Progression video (Nov 28) |
-| `test_*.py` | 316 tests: logic on made-up inputs, full runs against the fake drone, the cutoffs recomputed from the sweeps' curves, `.pt` and INT8 (`test_cutoffs_evidence.py`), the re-lock cutoff checked against its evidence (`test_reid_evidence.py`), the re-lock margin checked against the lock-on settings sweep (`test_reid_margin_evidence.py`), replay running the flight program's settings (`test_replay.py`), the tuned tracker settings checked against their record and the sweep, and the detector precision read from the export (`test_live_follow.py`), the flight log + its annotations (`test_flight_log.py`), the tracker speed timer (`test_time_trackers.py`), the side-by-side videos on tiny synthetic clips (`test_side_by_side.py`), and the flight-vs-bench work: per-cycle timing, the comparison trackers and their construction, `flight_vs_bench.py` on synthetic flights, the flight plan's commands (`test_flight_vs_bench.py`), the blind-spot re-check: gap_fps.py's frames and region, the file-boundary mapping, the hit rule, stops (`test_blind_spot_check.py`), the progression video's stages: each passes replay's check with exactly its declared deviations and a label naming them, one change per stage, a full run on a fake-drone flight (`test_progression.py`) |
+| `test_*.py` | 324 tests: logic on made-up inputs, full runs against the fake drone, the cutoffs recomputed from the sweeps' curves, `.pt` and INT8 (`test_cutoffs_evidence.py`), the re-lock cutoff checked against its evidence (`test_reid_evidence.py`), the re-lock margin checked against the lock-on settings sweep (`test_reid_margin_evidence.py`), replay running the flight program's settings (`test_replay.py`), the tuned tracker settings checked against their record and the sweep, and the detector precision read from the export (`test_live_follow.py`), the flight log + its annotations (`test_flight_log.py`), the tracker speed timer (`test_time_trackers.py`), the side-by-side videos on tiny synthetic clips (`test_side_by_side.py`), and the flight-vs-bench work: per-cycle timing, the comparison trackers and their construction, `flight_vs_bench.py` on synthetic flights, the flight plan's commands (`test_flight_vs_bench.py`), the blind-spot re-check: gap_fps.py's frames and region, the file-boundary mapping, the hit rule, stops (`test_blind_spot_check.py`), the progression video's stages: each passes replay's check with exactly its declared deviations and a label naming them, one change per stage, a full run on a fake-drone flight (`test_progression.py`) |
 
 ## Folders
 
@@ -79,7 +79,7 @@ Check: `python -c "import lockon; e, n = lockon.make_embedder('osnet'); print(n)
 ```bash
 cd /mnt/c/Users/mahed/OneDrive/Documents/Jarvis/jarvis-lean/followme
 source ~/jarvis-follow/bin/activate
-python -m pytest -q test_live_follow.py test_lockon.py test_geo.py test_lookhere.py test_drone_settings.py test_cutoffs_evidence.py test_reid_evidence.py test_reid_margin_evidence.py test_replay.py test_flight_log.py test_time_trackers.py test_side_by_side.py test_flight_vs_bench.py test_blind_spot_check.py test_progression.py   # expect 316 passed
+python -m pytest -q test_live_follow.py test_lockon.py test_geo.py test_lookhere.py test_drone_settings.py test_cutoffs_evidence.py test_reid_evidence.py test_reid_margin_evidence.py test_replay.py test_flight_log.py test_time_trackers.py test_side_by_side.py test_flight_vs_bench.py test_blind_spot_check.py test_progression.py   # expect 324 passed
 python live_follow.py                                                     # laptop on the drone's Wi-Fi (INT8 + OSNet by default)
 python live_follow.py --fake --fake-detector                              # no drone: simulated drone + person (still needs OSNet)
 python live_follow.py --search-mode pause --off-decisions --label "comparison search-mode pause"   # stop-and-look comparison run (11-28, not the default)
@@ -150,6 +150,11 @@ V look at the shared spot (keeps watching a shared target) · X go to it.
   (`lockon.MARGIN`, read from `results/followme_reid_margin_choice.json`). See the 11-27 change log entry. Measured at
   cutoff 0.70, the cutoff that flies again from 11-29; flown at 0.79 on 11-28 without re-measurement (the record's
   `known_gap`, closed 11-29 and kept as history).
+- **Gallery (Michael 2026-11-29 21:01 PST): the last 10 looks of the target, one per second at most**
+  (`lockon.GALLERY_MAX` 10, `ADD_EVERY_S` 1.0; was 12). The talk slide said "12 looks = 12 seconds"; his words: "Let's
+  say 10 bro come on it's not that deep", so the drone flies what the slide says. Decision `gallery_max`. 10 was not
+  measured (the 11-27 sweep ran 1 / 3 / 5 / 8 / 12 / 20; 8 and 12 score within noise of each other). See the 11-29
+  change log entry.
 - **Spin search, no 2 s wait (Michael 2026-11-28 16:35 PST, "let's also drop the 2-second wait for spins"):** while
   the drone spins, a refused track is looked at again every 0.3 s (`RECHECK_S`) for as long as it is in view, instead
   of 3 quick looks then a 2 s wait (`RETRY_S`, still used while following / hovering). Decision `retry_during_search`
@@ -526,6 +531,21 @@ the reason (no detector.csv, fake, no bench row, settings differ).
 
 ## Change log
 
+- **2026-11-29 (Michael, 21:01 PST): re-ID gallery 12 -> 10 looks (`lockon.GALLERY_MAX`).** On the talk slide's
+  "12 looks, one per second = 12 seconds" his words were: "Let's say 10 bro come on it's not that deep". So the slide
+  says 10 and, to keep the talk true, the drone flies 10 (decided with his request; he can revert). **10 was not
+  measured:** the 11-27 lock-on settings sweep (`results/followme_lockon_settings_sweep_summary.json`,
+  `one_at_a_time_from_current.G`, check half, margin 0.05, cutoff 0.70) ran GALLERY_MAX 1 / 3 / 5 / 8 / 12 / 20: right
+  re-locks 0.6958 / 0.725 / 0.725 / 0.7333 / 0.725 / 0.725, wrong re-locks with the target present 0.025 / 0.025 /
+  0.025 / 0.0208 / 0.0167 / 0.0167. 10 lies between 8 and 12, which are 2 and 1 trials of 240 apart. New decision
+  `gallery_max` = 10 in `flight_decisions.json` (`skip_with` [] like `reid_margin`: no flag, FollowLogic's
+  `TargetLock` runs `lockon.GALLERY_MAX` live and in replay); `running_settings` reports it, so the startup check
+  stops if `lockon.GALLERY_MAX` is changed without a new decision, and `drone.json` `running` records it (the flight log
+  shows it under other settings). The re-lock margin was measured at 12: `results/followme_reid_margin_choice.json`
+  gets an **open** `gallery_gap` (measured 12, flown 10 from 2026-11-29, with the 8 and 12 rows), and
+  `test_reid_margin_evidence.py` asserts it (measured G 12, flown = lockon's 10, 10 absent from the sweep). Tests: 1 new
+  in `test_live_follow.py` (the decision, checked in every mode), 1 in `test_reid_margin_evidence.py` (the gap);
+  decision, preflight and replay assertions extended. 324 in all.
 - **2026-11-29 (Michael, 13:09 / ~13:25 PST): slower spin search, `SEARCH_YAW` 50 -> 25%, `SEARCH_S` 40 -> 60 s.**
   His words: "Let's change the threshold down to 0.7 and let's spin slower." Asked how much slower, he answered
   "25% (~21°/s)"; the option text was "Half speed: ~17 s per turn, ~3–3.7 s in view. Both turns ~34 s, so the 40 s

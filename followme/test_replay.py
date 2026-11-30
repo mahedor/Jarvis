@@ -87,7 +87,7 @@ def test_replay_has_no_settings_of_its_own():
         assert d_rep[dest] == d_live[dest], f"replay --{dest} default {d_rep[dest]!r} != live {d_live[dest]!r}"
     for name in ("LOST_S", "STALE_S", "MATCH_SIM", "TRACKER", "TRACKER_CHOICE_FILE", "IMGSZ", "INT8_MODEL", "CUTOFFS_FILE", "CUTOFFS_FILE_INT8",
                  "SEARCH_S",
-                 "SEARCH_YAW", "SEARCH_DEG", "SEARCH_BOTH", "MARGIN"):
+                 "SEARCH_YAW", "SEARCH_DEG", "SEARCH_BOTH", "MARGIN", "GALLERY_MAX"):
         assert not hasattr(replay, name), f"replay.{name} would be a second source for a flight setting"
 
 
@@ -157,7 +157,7 @@ def test_replay_of_a_flight_runs_the_flight_program(flight, tmp_path):
                                                   "imgsz", "drone_profile_applied"}
     assert info["tracker"]["file"] == "botsort_tuned.yaml" and info["detector"]["precision"] == "none (--fake-detector)"
     assert {"click_to_lock", "lost_s", "match_sim", "search_deg", "search_both_ways", "search_yaw", "search_s",
-            "reid"} <= set(pf["checked"])
+            "reid", "gallery_max"} <= set(pf["checked"])
     assert info["offline_deviations"] == replay.OFFLINE_DEVIATIONS
     assert info["lock_source"].startswith("flight log: 1 recorded lock") and info["summary"]["locks_placed"] == 1
     rows = _rows(tmp_path)

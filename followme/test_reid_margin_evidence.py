@@ -13,6 +13,9 @@ Known gap, closed (2026-11-28 to 2026-11-29): the sweep ran at match_sim 0.70; l
 without re-measurement for that time (the sweep has no 0.79 rows). From 11-29 the flown cutoff is the measured one
 again: test_dataset_description_is_the_summarys asserts that once more, and test_known_gap_is_closed_history holds the
 record's known_gap as closed history (it fails if the cutoff changes again, so the record gets updated).
+Gallery gap, open (from 2026-11-29): the sweep ran at GALLERY_MAX 12; Michael set lockon.GALLERY_MAX to 10 for the talk
+("Let's say 10 bro come on it's not that deep"), which was never measured (8 and 12 were, within noise of each other).
+test_gallery_gap_is_open_and_named holds the record's gallery_gap.
 """
 import hashlib
 import json
@@ -104,8 +107,13 @@ def test_reproduction_of_the_re_id_benchmark():
 
 
 def test_measured_at_what_lockon_runs():
-    """The margins were swept with everything else at lockon.py's settings; if those change, re-measure."""
-    assert CUR == {"G": lockon.GALLERY_MAX, "spacing": lockon.ADD_EVERY_S, "agg": "max", "margin": REC["margin"]}
+    """The margins were swept with everything else at lockon.py's settings of 11-27; if those change, re-measure or
+    record the gap. GALLERY_MAX changed 12 -> 10 on 2026-11-29 (Michael: "Let's say 10 bro come on it's not that deep")
+    without re-measurement: the record's gallery_gap says so (test_gallery_gap_is_open_and_named)."""
+    gap = REC["gallery_gap"]
+    assert CUR == {"G": 12, "spacing": lockon.ADD_EVERY_S, "agg": "max", "margin": REC["margin"]}
+    assert CUR["G"] == gap["measured_at_gallery_max"] != lockon.GALLERY_MAX
+    assert gap["flown_at_gallery_max"] == lockon.GALLERY_MAX == 10
     assert f"GALLERY_MAX {CUR['G']}, ADD_EVERY_S {CUR['spacing']} s, max cosine" in REC["metric"]
     assert f"match_sim {SUM['match_sim']:.2f}" in REC["metric"]
     assert "1 / 3 / 10 s" in REC["metric"] and SUM["grid"]["gaps_s"] == [1.0, 3.0, 10.0]
@@ -130,6 +138,39 @@ def test_known_gap_is_closed_history():
     src = lf.load_decisions()["reid_margin"]["source"]
     assert "Measured at match_sim 0.70, the cutoff flown again from 2026-11-29" in src and "is closed" in src
     assert "closed 2026-11-29" in REC["_about"]
+
+
+def test_gallery_gap_is_open_and_named():
+    """From Michael's 2026-11-29 21:01 PST decision the drone flies GALLERY_MAX 10; the margin was measured at 12 and
+    10 was never measured (grid 1 / 3 / 5 / 8 / 12 / 20). The gap stays open and its context rows (8 and 12, check
+    half, the decision's metric) are the summary's. Fails if lockon's gallery size changes again or 10 gets measured."""
+    gap, dec = REC["gallery_gap"], lf.load_decisions()
+    assert gap["status"] == "open" and gap["since"] == "2026-11-29" and "until" not in gap
+    assert gap["words"] == "Let's say 10 bro come on it's not that deep" and gap["decided_at"] == "2026-11-29 21:01 PST"
+    assert gap["flown_at_gallery_max"] == lockon.GALLERY_MAX == dec["gallery_max"]["value"] == 10
+    assert gap["measured_at_gallery_max"] == SUM["current"]["G"] == 12
+    note = gap["note"]
+    assert f"lockon.GALLERY_MAX is {lockon.GALLERY_MAX}" in note and "with lockon.GALLERY_MAX 12" in note
+    assert "WITHOUT re-measurement" in note and "no rows at GALLERY_MAX 10" in note
+    grid = SUM["grid"]["G"]
+    assert lockon.GALLERY_MAX not in grid and lockon.GALLERY_MAX not in {r["G"] for r in ROWS}   # the gap is real
+    assert f"its grid is {' / '.join(str(g) for g in grid)}" in note
+    lo, hi = max(g for g in grid if g < lockon.GALLERY_MAX), min(g for g in grid if g > lockon.GALLERY_MAX)
+    assert (lo, hi) == (8, 12) and f"between the measured {lo} and {hi}" in note
+    nm, one = gap["nearest_measured"], SUM["one_at_a_time_from_current"]["G"]
+    for g in (lo, hi):
+        assert nm[f"GALLERY_MAX {g}"] == one[str(g)]["ALL|check"], g
+    n = REC["trial_counts"]["ALL|check"]
+    assert f"n_present_multi {n['n_present_multi']}, n_absent_multi {n['n_absent_multi']}" in nm["what"]
+    right = [round(nm[f"GALLERY_MAX {g}"]["right"] * n["n_present_multi"]) for g in (lo, hi)]
+    wrong = [round(nm[f"GALLERY_MAX {g}"]["wrong_present"] * n["n_present_multi"]) for g in (lo, hi)]
+    assert (right, wrong) == ([176, 174], [5, 4]) and "(176 vs 174)" in nm["reading"] and "(5 vs 4)" in nm["reading"]
+    rest = {g: one[str(g)]["ALL|check"] for g in grid if g >= 3}
+    assert min(v["right"] for v in rest.values()) == 0.725 and max(v["right"] for v in rest.values()) == 0.7333
+    assert min(v["wrong_present"] for v in rest.values()) == 0.0167 and max(v["wrong_present"] for v in rest.values()) == 0.025
+    assert one["1"]["ALL|check"]["right"] == 0.6958 and "right 0.6958" in nm["reading"]
+    assert "gallery_gap" in dec["reid_margin"]["source"] and "GALLERY_MAX 10 without re-measurement" in dec["reid_margin"]["source"]
+    assert "gallery_gap" in REC["_about"] and "gallery_gap" in REC["sweep_auto_pick"]["note"]
 
 
 def test_known_gap_nearest_measured_rows_are_the_sweeps():

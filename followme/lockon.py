@@ -50,7 +50,14 @@ from pathlib import Path
 
 import numpy as np
 
-GALLERY_MAX = 12
+# Michael 2026-11-29 21:01 PST, on the slide's "12 looks, one per second = 12 seconds": "Let's say 10 bro come on
+# it's not that deep" -> 10, so the drone flies what the talk says (was 12; decision gallery_max in
+# flight_decisions.json). 10 itself was NOT measured: the 11-27 lock-on settings sweep
+# (results/followme_lockon_settings_sweep_summary.json, one_at_a_time_from_current.G, ALL|check) ran 1 / 3 / 5 / 8 /
+# 12 / 20: right 0.6958 / 0.725 / 0.725 / 0.7333 / 0.725 / 0.725, wrong with the target present 0.025 / 0.025 / 0.025 /
+# 0.0208 / 0.0167 / 0.0167. 10 lies between 8 and 12, which score within noise of each other. The re-lock margin was
+# measured at 12 (results/followme_reid_margin_choice.json, gallery_gap).
+GALLERY_MAX = 10
 ADD_EVERY_S = 1.0
 MIN_CONF_ADD = 0.5
 MIN_BOX_H_ADD = 40          # px; tiny crops make junk vectors

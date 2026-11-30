@@ -274,6 +274,7 @@ def test_code_defaults_are_the_decided_settings():
     assert dec["detector_precision"] == "INT8"                        # Michael 11-22, read from the model files (11-27)
     assert dec["match_sim"] == lockon.MATCH_SIM
     assert dec["reid_margin"] == lockon.MARGIN                        # Michael 11-27 (test_reid_margin_evidence.py)
+    assert dec["gallery_max"] == lockon.GALLERY_MAX == 10             # Michael 2026-11-29 21:01 PST
     assert dec["search_deg"] == lf.SEARCH_DEG and dec["search_both_ways"] == lf.SEARCH_BOTH
     assert dec["search_yaw"] == lf.SEARCH_YAW == 50.0 and dec["search_s"] == lf.SEARCH_S == 40.0   # Michael 2026-11-29 16:12 PST
     assert dec["lost_s"] == lf.LOST_S == 1.0                          # Michael 11-26: keep the 1 second hover
@@ -321,6 +322,26 @@ def test_spin_speed_is_a_checked_decision():
     assert (L.search_yaw, L.search_s) == (50.0, 40.0)
 
 
+def test_gallery_size_is_a_checked_decision(monkeypatch):
+    """Michael 2026-11-29 21:01 PST, on the slide's 12 looks: "Let's say 10 bro come on it's not that deep" -> the drone
+    flies GALLERY_MAX 10 so the talk stays true. Checked in every mode (skip_with []), replay included: no flag, so a
+    changed lockon.GALLERY_MAX is the only way to deviate, and it stops the program."""
+    import lockon
+    dec = lf.load_decisions()
+    g = dec["gallery_max"]
+    assert (g["value"], g["date"], g["skip_with"]) == (10, "2026-11-29", [])
+    assert "Let's say 10 bro come on it's not that deep" in g["source"] and "21:01 PST" in g["source"]
+    assert "NOT measured at 10" in g["source"] and "1 / 3 / 5 / 8 / 12 / 20" in g["source"] and "gallery_gap" in g["source"]
+    args = lf.build_parser().parse_args([])
+    assert lf.running_settings(args, True, precision="INT8")["gallery_max"] == lockon.GALLERY_MAX == 10
+    assert not [x for x in lf.check_decisions(lf.running_settings(args, True, precision="INT8"), dec, set())["deviations"]
+                if x["name"] == "gallery_max"]
+    monkeypatch.setattr(lockon, "GALLERY_MAX", 12)
+    for modes in (set(), {"--fake"}, {"--fake-detector"}, {"replay"}):
+        r = lf.check_decisions(lf.running_settings(args, True, precision="INT8"), dec, modes)
+        assert {x["name"]: (x["decided"], x["actual"]) for x in r["deviations"]}["gallery_max"] == (10, 12), modes
+
+
 def test_default_spin_is_50_percent_and_times_out_after_40_s():
     L = lf.FollowLogic({0}, max_speed=5, lost_s=1.0, auto_lock=True); t0 = 1000.0
     L.step([person(1000)], t0, t0, W, H, TEL)                    # last seen on the RIGHT
@@ -339,7 +360,8 @@ def test_preflight_pass_is_logged():
     assert "pre-flight check: PASS" in out
     pf = _latest_drone_json()["preflight"]
     assert pf["passed"] and not pf["deviations"] and not pf["off_decisions"]
-    assert {"reid", "match_sim", "detection_cutoffs", "search_deg", "search_yaw", "search_s"} <= set(pf["checked"])
+    assert {"reid", "match_sim", "detection_cutoffs", "search_deg", "search_yaw", "search_s", "gallery_max"} <= set(pf["checked"])
+    assert _latest_drone_json()["running"]["gallery_max"] == 10
     assert (_latest_drone_json()["running"]["search_yaw"], _latest_drone_json()["running"]["search_s"]) == (50.0, 40.0)
     assert {s["name"] for s in pf["skipped"]} == {"detector_model", "detector_int8", "detector_precision", "tracker",
                                                   "imgsz", "drone_profile_applied", "click_to_lock"}
